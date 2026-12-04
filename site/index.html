@@ -3,396 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Startup Compliance Phase 1</title>
+<title>Legally on Track</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a reference register for founders, product and the reviewing Company Secretary
-   IDEA a precision compliance instrument: the company's first two years read off one long scale
-   PICTURE a live timeline of statutory deadlines from the incorporation date, every marker a rule id
-   COLOUR aluminium ground, black ink, orange pointer for what is due; night #141517
-   TYPE Geist 500 display + Geist text
-   LAYOUT readout band (finding + figures) above the scale, controls below; register, checker, QA in bands; phone stacks */
-:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--panel:light-dark(#f6f6f7,#1c1d20);--ink:light-dark(#0c0c0d,#ececee);--mute:light-dark(#5b5d63,#a2a4aa);--line:light-dark(#c9cbd0,#33353a);--or:#ff4f00;--or2:light-dark(#c23d00,#ff7a3d);--ok:light-dark(#1d1d1f,#ececee)}
+/* VOICE everyday SaaS for first-time founders: calm, plain, reassuring; legal depth one click down
+   IDEA a founder's to-do inbox for the company, with a researcher workspace tucked behind "Advanced"
+   PICTURE the "What needs your attention" list with due dates is the hero; three summary cards above it
+   COLOUR near-black surfaces (light theme mirrors it); orange = needs attention, red = overdue, green = done
+   TYPE Geist 500 headings + Geist text
+   LAYOUT left sidebar nav + one main column (max 1080); phone: top bar, scrolling nav, single column */
+:root{color-scheme:light dark;
+ --bg:light-dark(#f5f6f7,#0e0f11);--surf:light-dark(#ffffff,#16171a);--surf2:light-dark(#f0f1f3,#1c1d21);
+ --line:light-dark(#e2e4e8,#26282d);--ink:light-dark(#121316,#ececef);--mute:light-dark(#5d6068,#9b9ea6);
+ --or:light-dark(#c9500f,#ff8a4c);--orbg:light-dark(#fff1e8,#2a1a10);--red:light-dark(#c9302c,#ff6b63);--redbg:light-dark(#fdecea,#2b1414);
+ --grn:light-dark(#1f8a52,#4fd18b);--grnbg:light-dark(#e8f6ee,#10261a);--btn:light-dark(#121316,#ececef);--btnink:light-dark(#fff,#0e0f11)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:64px}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
-a{color:inherit;text-underline-offset:3px}
-a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--or);outline-offset:2px}
-.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
-.wrap{max-width:1240px;margin:0 auto}
-h1{font-size:clamp(32px,4.6vw,50px);line-height:1.05;letter-spacing:-.02em;font-weight:500;margin:0 0 14px;text-wrap:balance;max-width:20ch}
-h2{font-size:clamp(24px,2.6vw,32px);line-height:1.1;letter-spacing:-.015em;font-weight:500;margin:0 0 8px;text-wrap:balance}
-h3{font-size:17px;margin:0 0 6px;font-weight:600}
-p{margin:0 0 12px;max-width:70ch}
-.lede{font-size:18px;color:var(--mute);max-width:62ch}
-.mute{color:var(--mute)}.small{font-size:14px}
-nav.scroll{display:flex;gap:4px;overflow-x:auto;padding:8px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
-nav.scroll a{flex:none;text-decoration:none;padding:10px 12px;border-radius:6px;font-size:15px}
-nav.scroll a:hover{background:var(--panel)}
-@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
-.figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:22px}
-.fig1{background:var(--panel);padding:14px 16px}
-.fig1 b{display:block;font-size:clamp(26px,3vw,36px);font-weight:500;letter-spacing:-.02em;line-height:1.1;font-variant-numeric:tabular-nums}
-.fig1 span{font-size:14px;color:var(--mute)}
-.fig1.hot b{color:var(--or2)}
-@media(max-width:900px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.scale{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px clamp(12px,2vw,24px) 14px;margin-top:22px}
-.readout{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline;margin-bottom:6px}
-.readout strong{font-size:20px;font-weight:500}
-.fig{position:relative;min-height:270px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
-svg text{paint-order:stroke;stroke:var(--panel);stroke-width:4px;font-family:Geist,system-ui,sans-serif}
-.ctrls{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;margin-top:10px}
-label{font-size:14px;color:var(--mute);display:grid;gap:4px}
-input,select{font:16px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px}
-input[type=checkbox]{min-height:0;width:18px;height:18px;accent-color:var(--or);margin:0}
-.chk{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;min-height:36px}
-button{font:500 15px Geist,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
-button:hover{border-color:var(--ink)}
-button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.vlist{display:none;list-style:none;padding:0;margin:8px 0 0}
-.vlist li{display:grid;grid-template-columns:7.2em 1fr;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
-.vlist time{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:500}
-@media(max-width:900px){.fig{display:none}.vlist{display:block}}
-.two{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;align-items:start}
-@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
-.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
-.form{display:grid;gap:12px}
-.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-fieldset{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0}
-legend{font-size:14px;color:var(--mute);padding:0 4px}
-.res h3{margin-top:16px;display:flex;gap:8px;align-items:center}
-.res ul{list-style:none;margin:0;padding:0}
-.res li{padding:10px 0;border-top:1px solid var(--line)}
-.res li small{display:block;color:var(--mute);font-size:14px}
-.chip{display:inline-block;font-size:13px;font-weight:500;border-radius:999px;padding:2px 9px;border:1px solid var(--line);white-space:nowrap}
-.c-APPLIES{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.c-APPLIES_MODIFIED{border-color:var(--or);color:var(--or2)}
-.c-REVIEW_REQUIRED{background:var(--or);color:#fff;border-color:var(--or)}
-.c-OUT_OF_SCOPE{background:repeating-linear-gradient(45deg,transparent 0 4px,color-mix(in srgb,var(--mute) 25%,transparent) 4px 8px)}
-.c-NOT_APPLICABLE,.c-NOT_TRIGGERED{color:var(--mute)}
-.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:14px 0}
-.toolbar label{flex:1 1 180px}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Geist,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--or);outline-offset:2px}
+.app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
+.side{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:thin;border-right:1px solid var(--line);background:var(--surf);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;gap:10px;align-items:center;font-weight:600;font-size:16px;padding:0 6px}
+.brand i{width:28px;height:28px;border-radius:8px;background:var(--ink);display:grid;place-items:center}
+.brand i svg{stroke:var(--surf)}
+.co{display:grid;gap:6px;padding:0 6px}
+.co label{font-size:13px;color:var(--mute)}
+select,input[type=text],input[type=date],input[type=number]{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px;width:100%}
+nav h4{font-size:12px;font-weight:500;color:var(--mute);margin:14px 10px 6px;letter-spacing:.02em}
+nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-decoration:none;font-size:15px;color:var(--mute);min-height:38px}
+nav a:hover{background:var(--surf2);color:var(--ink)}
+nav a.on{background:var(--surf2);color:var(--ink);font-weight:500}
+nav a .n{margin-left:auto;font-size:12px;background:var(--orbg);color:var(--or);border-radius:999px;padding:1px 8px;font-weight:600}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.adm{margin-top:auto;border-top:1px solid var(--line);padding:14px 6px 0;font-size:13px;color:var(--mute)}
+.sw{display:flex;align-items:center;gap:10px;cursor:pointer;min-height:40px;color:var(--ink);font-size:14px}
+.sw input{width:18px;height:18px;accent-color:var(--or)}
+main{padding:clamp(20px,4vw,48px) clamp(16px,4vw,48px) 64px}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:clamp(30px,3.6vw,40px);line-height:1.08;letter-spacing:-.02em;font-weight:500;margin:0 0 8px;text-wrap:balance}
+h2{font-size:22px;line-height:1.2;letter-spacing:-.01em;font-weight:500;margin:0 0 4px}
+h3{font-size:16px;font-weight:600;margin:0 0 4px}
+p{margin:0 0 10px;max-width:68ch}
+.mute{color:var(--mute)}.sm{font-size:14px}
+.lede{color:var(--mute);font-size:17px;margin-bottom:20px}
+.card{background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:20px}
+.sec{margin-top:28px}
+.sech{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.profile{display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+.profile b{font-weight:500}
+.kv{display:flex;flex-direction:column;font-size:14px}
+.kv span{color:var(--mute);font-size:13px}
+.sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.stat{display:flex;gap:14px;align-items:flex-start;text-decoration:none}
+.stat .ic{width:40px;height:40px;border-radius:10px;display:grid;place-items:center;flex:none}
+.stat b{display:block;font-size:34px;font-weight:500;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.stat span{font-size:14px;color:var(--mute)}
+.t-or .ic{background:var(--orbg);color:var(--or)}.t-gr .ic{background:var(--grnbg);color:var(--grn)}.t-ne .ic{background:var(--surf2);color:var(--ink)}
+.list{list-style:none;margin:0;padding:0}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:14px 4px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .t{font-weight:500}
+.row .s{font-size:14px;color:var(--mute)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--mute)}
+.dot.over{background:var(--red)}.dot.soon,.dot.month,.dot.event,.dot.step{background:var(--or)}.dot.done{background:var(--grn)}.dot.confirm{background:transparent;border:2px solid var(--mute)}.dot.review{background:transparent;border:2px solid var(--or)}
+.due{font-size:14px;white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+.due.over{color:var(--red);font-weight:500}.due.soon{color:var(--or);font-weight:500}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:var(--surf);border-radius:10px;padding:9px 14px;min-height:44px;cursor:pointer;font-size:15px;font-weight:500;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+.btn.sm{min-height:36px;padding:6px 12px;font-size:14px}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;border-radius:999px;padding:3px 10px;white-space:nowrap;background:var(--surf2);color:var(--mute)}
+.pill.or{background:var(--orbg);color:var(--or)}.pill.red{background:var(--redbg);color:var(--red)}.pill.gr{background:var(--grnbg);color:var(--grn)}
+.grp h3{margin:18px 0 2px;font-size:14px;color:var(--mute);font-weight:500}
+.empty{padding:22px 4px;color:var(--mute)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+details>summary{cursor:pointer;list-style:none;min-height:40px;display:flex;align-items:center;gap:8px;font-weight:500}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"";width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(-45deg);transition:transform .15s}
+details[open]>summary::before{transform:rotate(45deg)}
+.note{font-size:13px;color:var(--mute);margin-top:22px;border-top:1px solid var(--line);padding-top:12px}
+dialog{border:1px solid var(--line);border-radius:16px;background:var(--surf);color:var(--ink);padding:0;width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 32px)}
+dialog::backdrop{background:rgb(0 0 0/.55)}
+.dh{padding:20px 22px 0;display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.db{padding:6px 22px 22px;overflow-y:auto}
+.qa{margin:14px 0}
+.qa b{display:block;font-size:13px;color:var(--mute);font-weight:500;margin-bottom:2px}
+.legal{margin-top:14px;border-top:1px solid var(--line);padding-top:8px}
+.lg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;font-size:14px;margin-top:6px}
+.lg div b{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.flag{border-left:3px solid var(--or);padding:4px 10px;margin:8px 0;font-size:14px}
+pre{background:var(--surf2);border:1px solid var(--line);border-radius:10px;padding:12px;font-size:13px;line-height:1.5;overflow-x:auto;white-space:pre;margin:6px 0}
+code{font-size:.92em;overflow-wrap:anywhere}
+.wiz{max-width:620px}
+.prog{height:4px;background:var(--surf2);border-radius:4px;overflow:hidden;margin:6px 0 22px}
+.prog i{display:block;height:100%;background:var(--ink);transition:width .25s}
+.opts{display:grid;gap:10px;margin:14px 0}
+.opt{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;background:var(--surf)}
+.opt:hover{border-color:var(--mute)}
+.opt input{margin-top:3px;width:18px;height:18px;accent-color:var(--or);flex:none}
+.opt small{display:block;color:var(--mute);font-size:14px}
+.fld{display:grid;gap:6px;margin:14px 0}
+.fld>span{font-weight:500}
+.fld small{color:var(--mute);font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--surf);border-radius:999px;padding:6px 12px;font-size:14px;cursor:pointer;min-height:36px}
+.chip:hover{border-color:var(--mute)}
+.wnav{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:22px;flex-wrap:wrap}
+.help{background:var(--surf2);border-radius:10px;padding:10px 14px;font-size:14px;color:var(--mute);margin:10px 0}
 .scroll{overflow-x:auto}
-table{border-collapse:collapse;width:100%;font-size:15px}
-th{text-align:left;font-weight:500;color:var(--mute);font-size:14px;border-bottom:1px solid var(--ink);padding:8px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-weight:500;color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);padding:8px}
 td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}
-td.id{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:500}
-tr.ob{cursor:pointer}tr.ob:hover td{background:var(--panel)}
-tr.det td{background:var(--panel);padding:16px}
-.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 24px}
-.dgrid div b{display:block;font-size:13px;color:var(--mute);font-weight:500}
-pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;font-size:13px;line-height:1.5;overflow-x:auto;white-space:pre}
-.flag{border-left:3px solid var(--or);padding:4px 10px;margin:6px 0;font-size:14px}
-.checks li{display:grid;grid-template-columns:4.2em 1fr auto;gap:10px;padding:8px 0;border-top:1px solid var(--line);align-items:baseline}
+td.id{white-space:nowrap;font-weight:500;font-variant-numeric:tabular-nums}
+tr.ob{cursor:pointer}tr.ob:hover td{background:var(--surf2)}
+tr.det td{background:var(--surf2);padding:16px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px 22px;font-size:14px}
+.dgrid div b{display:block;font-size:12px;color:var(--mute);font-weight:500}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin:12px 0}
+.toolbar label{flex:1 1 170px;display:grid;gap:4px;font-size:13px;color:var(--mute)}
 .checks{list-style:none;margin:0;padding:0}
-.st-PASS{font-weight:600}.st-WARN{color:var(--or2);font-weight:600}.st-FAIL{color:var(--or);font-weight:700}
-.cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:24px}
-.amd li{padding:8px 0;border-top:1px solid var(--line)}
-.amd{list-style:none;padding:0;margin:0}
-.amd time{font-weight:500;white-space:nowrap;margin-right:8px;font-variant-numeric:tabular-nums}
-footer{border-top:1px solid var(--line)}
-.note{font-size:14px;color:var(--mute);margin-top:8px}
-@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}.grid2{grid-template-columns:minmax(0,1fr)}}
-@media(prefers-reduced-motion:no-preference){.mk{transition:transform .35s ease}}
+.checks li{display:grid;grid-template-columns:4.4em minmax(0,1fr) auto;gap:10px;padding:9px 0;border-top:1px solid var(--line);align-items:baseline;font-size:14px}
+.st-PASS{color:var(--grn);font-weight:600}.st-WARN{color:var(--or);font-weight:600}.st-FAIL{color:var(--red);font-weight:700}
+.recon td:last-child,.recon th:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.banner{background:var(--orbg);color:var(--ink);border-radius:12px;padding:12px 16px;font-size:14px;margin-bottom:18px}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:34px}
+.chk input{width:18px;height:18px;accent-color:var(--or)}
+fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0}
+legend{font-size:13px;color:var(--mute);padding:0 4px}
+@media(max-width:980px) and (min-width:901px),(max-width:600px){.sum,.grid3{grid-template-columns:minmax(0,1fr)}.stat b{font-size:28px}}
+@media(max-width:900px){
+ .app{grid-template-columns:minmax(0,1fr)}
+ .side{position:sticky;height:auto;z-index:5;padding:10px 12px;gap:8px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center}
+ .brand{flex:1 1 auto}.co{flex:0 1 220px;padding:0}.co label{display:none}
+ nav{flex:1 1 100%;display:flex;overflow-x:auto;gap:2px;padding-bottom:2px;scrollbar-width:none}
+ nav h4{display:none}nav a{flex:none;white-space:nowrap}
+ .adm{flex:1 1 100%;margin:0;padding:6px 0 0;border-top:0}.adm p{display:none}
+}
+@media(max-width:600px){.grid2,.lg{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:auto minmax(0,1fr) auto}.row .btn{grid-column:2/4;justify-self:start}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
-<nav class="scroll" aria-label="Sections">
-  <a href="#timeline">Timeline</a><a href="#checker">Applicability checker</a><a href="#register">Obligation register</a>
-  <a href="#qa">Validation</a><a href="#sources">Sources &amp; amendments</a><a href="#scope">Scope</a><a href="#files">Deliverables</a>
-</nav>
-
-<header class="band" id="timeline">
- <div class="wrap">
-  <h1>Phase 1 legal foundation for Indian private companies</h1>
-  <p class="lede" id="lede">56 founder obligations under the Companies Act, 2013, each traced to its section, rule and source. None is approved yet: all await review by a Company Secretary.</p>
-  <div class="figs" id="figs"><div class="fig1"><b>…</b><span>Loading knowledge base</span></div></div>
-
-  <div class="scale">
-   <div class="readout"><strong>A new company's first statutory deadlines</strong><span class="mute small" id="ro">Computed from the incorporation date with the versioned deadline rules</span></div>
-   <div class="fig" id="tlfig"><svg id="tl" role="img" aria-label="Timeline of statutory deadlines after incorporation"></svg></div>
-   <ol class="vlist" id="tlist"></ol>
-   <div class="ctrls">
-    <label for="incd">Incorporation date<input type="date" id="incd" value="2026-06-15"></label>
-    <label class="chk"><input type="checkbox" id="tlsmall" checked> Small company</label>
-    <span class="note">Day of incorporation excluded (General Clauses Act s.9). No holiday roll-forward. Example date, change it.</span>
-   </div>
+<div class="app">
+ <aside class="side">
+  <div class="brand"><i><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg></i>Legally on Track</div>
+  <div class="co"><label for="cosel">Company</label><select id="cosel" aria-label="Company"></select></div>
+  <nav id="nav" aria-label="Main"></nav>
+  <div class="adm">
+   <label class="sw"><input type="checkbox" id="admin"> Advanced workspace</label>
+   <p>For legal researchers, developers and Company Secretaries. In production this is permission-based.</p>
   </div>
- </div>
-</header>
-
-<section class="band" id="checker" style="background:var(--panel)">
- <div class="wrap">
-  <h2>Which obligations apply to this company?</h2>
-  <p class="mute">The decision trees run in your browser on the same rules as <code>src/engine/applicability.py</code>. A missing fact or an unverified threshold gives <span class="chip c-REVIEW_REQUIRED">REVIEW_REQUIRED</span>. The checker never guesses.</p>
-  <div class="two">
-   <form class="form panel" id="pf" style="background:var(--bg)">
-    <div class="grid2">
-     <label for="f_inc">Incorporated on<input type="date" id="f_inc" value="2026-06-15"></label>
-     <label for="f_asof">Evaluate as of<input type="date" id="f_asof" value="2026-12-04"></label>
-     <label for="f_puc">Paid-up capital (₹)<input type="number" id="f_puc" min="0" step="1" value="100000" inputmode="numeric"></label>
-     <label for="f_to">Turnover, previous FY (₹)<input type="number" id="f_to" min="0" step="1" value="0" inputmode="numeric"></label>
-     <label for="f_res">Paid-up + reserves (₹)<input type="number" id="f_res" min="0" value="100000"></label>
-     <label for="f_rev">Revenue, current FY (₹)<input type="number" id="f_rev" min="0" value="0"></label>
-     <label for="f_bor">Max bank borrowings, prev FY (₹)<input type="number" id="f_bor" min="0" value="0"></label>
-     <label for="f_dir">Directors<input type="number" id="f_dir" min="0" value="2"></label>
-    </div>
-    <fieldset><legend>Company facts</legend>
-     <label class="chk"><input type="checkbox" id="f_sub"> Holding or subsidiary company</label>
-     <label class="chk"><input type="checkbox" id="f_dpiit" checked> DPIIT-recognised start-up</label>
-     <label class="chk"><input type="checkbox" id="f_msme"> Owes MSE suppliers &gt; 45 days</label>
-     <label class="chk"><input type="checkbox" id="f_loans"> Director loans / other receipts outstanding</label>
-     <label class="chk"><input type="checkbox" id="f_pub"> Public limited company (to test scope)</label>
-    </fieldset>
-    <fieldset><legend>Events this year</legend><div id="evs"></div></fieldset>
-    <div class="ctrls"><button type="reset">Reset to example</button></div>
-   </form>
-   <div class="res" id="res" aria-live="polite"></div>
-  </div>
- </div>
-</section>
-
-<section class="band" id="register">
- <div class="wrap">
-  <h2>Obligation register</h2>
-  <p class="mute">Every row links to its sections, rules, forms, deadline rule, penalty and sources. Click a row for the decision tree and open review points.</p>
-  <div class="toolbar">
-   <label for="q">Search<input id="q" type="search" placeholder="e.g. AOC-4, s.42, auditor"></label>
-   <label for="fc">Category<select id="fc"><option value="">All</option></select></label>
-   <label for="fs">Research status<select id="fs"><option value="">All</option><option>Verified-Statute</option><option>Verified-Secondary</option><option>Needs-Verification</option></select></label>
-   <label class="chk" style="flex:0 0 auto"><input type="checkbox" id="ff"> Only with open review points</label>
-   <button id="copy" type="button">Copy as CSV</button>
-  </div>
-  <p class="small mute" id="count"></p>
-  <div class="scroll"><table class="stack" id="tbl"><thead><tr><th>ID</th><th>Obligation</th><th>Law</th><th>Form</th><th>Deadline</th><th>Status</th></tr></thead><tbody></tbody></table></div>
- </div>
-</section>
-
-<section class="band" id="qa" style="background:var(--panel)">
- <div class="wrap">
-  <h2 id="qah">Validation</h2>
-  <p class="mute" id="qap"></p>
-  <div class="cols3">
-   <div><h3>QA checks</h3><ul class="checks" id="checks"></ul></div>
-   <div><h3>Counts the brief asks for</h3><ul class="checks" id="metrics"></ul></div>
-  </div>
- </div>
-</section>
-
-<section class="band" id="sources">
- <div class="wrap">
-  <h2>Sources and legal change history</h2>
-  <p class="mute">Links point to the expected official location and were not clicked through during research. Confirm each during review. Secondary-source links appear only where the Gazette text was not yet retrieved.</p>
-  <div class="cols3">
-   <div style="grid-column:span 2"><div class="scroll"><table class="stack" id="srct"><thead><tr><th>ID</th><th>Source</th><th>Reference</th><th>Status</th></tr></thead><tbody></tbody></table></div></div>
-   <div><h3>Amendments tracked</h3><ul class="amd" id="amd"></ul></div>
-  </div>
- </div>
-</section>
-
-<section class="band" id="scope" style="background:var(--panel)">
- <div class="wrap cols3">
-  <div><h2>In scope</h2><p>Private Limited Companies, including small companies and DPIIT start-ups. Covers incorporation, post-incorporation, annual, governance and event-based obligations under the Companies Act, 2013 and its Rules.</p>
-   <p class="mute small">Not modelled: state stamp duty, tax, GST, labour law, FEMA.</p></div>
-  <div><h2>Excluded, with referral</h2><ul id="oos" class="small" style="padding-left:18px"></ul>
-   <p class="small"><b>Outside current product scope – professional legal or Company Secretary assistance recommended.</b></p></div>
-  <div><h2>Limits of this research</h2><ul class="small" style="padding-left:18px">
-   <li>AI-assisted desk research. No professional has reviewed it yet.</li>
-   <li>2025–26 changes are confirmed by two or more secondary sources. Gazette texts are still to be pulled.</li>
-   <li>Unverified thresholds and deadline rules are blocked, not computed.</li>
-   <li>The Companies (Amendment) Bill is monitored only. It is not law.</li></ul></div>
- </div>
-</section>
-
-<footer class="band" id="files">
- <div class="wrap cols3">
-  <div><h3>Deliverables in the project folder</h3><ul class="small" style="padding-left:18px">
-   <li>Scope: <code>docs/01_legal_scope.md</code></li>
-   <li>Master DB: <code>data/legal_obligation_master.xlsx</code>, <code>.json</code>, <code>data/csv/</code></li>
-   <li>Decision trees: <code>docs/03_…md</code>, <code>src/engine/</code></li>
-   <li>Deadline spec: <code>docs/04_deadline_calculation_spec.md</code></li>
-   <li>Source register: <code>docs/05_legal_source_register.md</code></li>
-   <li>Schema: <code>db/schema.sql</code>, <code>db/seed.sql</code></li></ul></div>
-  <div><h3>Regenerate</h3><pre>python3 src/build.py
-python3 -m unittest discover -s tests</pre></div>
-  <div><h3>Not legal advice</h3><p class="small mute">Research foundation for a compliance product, current as of 4 December 2026. Confirm every obligation with a practising Company Secretary or advocate before relying on it.</p></div>
- </div>
-</footer>
-
-<script>
-{
-const $=s=>document.querySelector(s);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const pd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
-const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-const addD=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
-const addM=(d,n)=>{const t=new Date(d.getFullYear(),d.getMonth()+n,1);const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();return new Date(t.getFullYear(),t.getMonth(),Math.min(d.getDate(),last))};
-const fmt=d=>d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'});
-const firstFyEnd=inc=>new Date(inc.getFullYear()+1,2,31);
-let KB=null;
-
-const EVENTS=[["ALLOTMENT_PRIVATE_PLACEMENT","Private placement allotment"],["ALLOTMENT_RIGHTS","Rights issue"],["ESOP_SCHEME_OR_EXERCISE","ESOP scheme / exercise"],["SHARE_TRANSFER","Share transfer"],["AUTHORISED_CAPITAL_INCREASE","Increase authorised capital"],["DIRECTOR_APPOINTED","Director appointed"],["DIRECTOR_RESIGNED","Director resigned"],["RO_CHANGE_SAME_CITY","Office moved within city"],["RO_CHANGE_OTHER_STATE","Office moved to another state"],["SPECIAL_RESOLUTION","Special resolution passed"],["AOA_ALTERATION","Articles altered"],["NAME_CHANGE","Name change"],["AUDITOR_RESIGNED","Auditor resigned"],["MONEY_RECEIVED_NON_EQUITY","Loan / convertible note received"],["RELATED_PARTY_CONTRACT","Related-party contract"],["CHARGE_CREATED","Charge created (bank loan)"],["FOREIGN_INVESTMENT","Foreign investment received"],["MERGER_OR_ACQUISITION","Merger / acquisition"]];
-$('#evs').innerHTML=EVENTS.map(([c,l])=>`<label class="chk"><input type="checkbox" id="ev_${c}" data-ev="${c}"> ${esc(l)}</label>`).join('');
-
-/* ---------- engine (port of src/engine/applicability.py) ---------- */
-class Unknown extends Error{}
-const thOn=(id,on)=>{const v=KB.thresholds.filter(t=>t.threshold_id===id).find(t=>pd(t.valid_from)<=on&&(!t.valid_to||on<=pd(t.valid_to)));if(!v)throw new Unknown(`no ${id} in force`);if(v.verification_status==='Needs-Verification')throw new Unknown(`${id} not verified`);return v};
-const fact=(p,n)=>{if(p[n]===undefined||p[n]===null||Number.isNaN(p[n]))throw new Unknown(`missing ${n}`);return p[n]};
-const D={
- is_small_company(p,on){if(fact(p,'entity_type')!=='PRIVATE_LIMITED')return false;for(const k of['is_holding_company','is_subsidiary_company','is_section8','is_special_act_company'])if(fact(p,k))return false;return fact(p,'paid_up_capital')<=thOn('TH-SMALL-PUC',on).value&&fact(p,'turnover_prev_fy')<=thOn('TH-SMALL-TO',on).value},
- demat_mandatory(p,on){if(fact(p,'entity_type')!=='PRIVATE_LIMITED')return false;if(p.is_government_company)return false;return!D.is_small_company(p,on)},
- caro_exempt(p,on){if(fact(p,'entity_type')!=='PRIVATE_LIMITED')return false;if(fact(p,'is_holding_or_subsidiary_of_public'))return false;return fact(p,'paid_up_plus_reserves')<=thOn('TH-CARO-PUCRES',on).value&&fact(p,'max_bank_borrowings_curr_fy')<=thOn('TH-CARO-BORR',on).value&&fact(p,'total_revenue_curr_fy')<=thOn('TH-CARO-REV',on).value}
-};
-function ev(e,p,on){
- if(e.all){let unk=null;for(const x of e.all){try{if(!ev(x,p,on))return false}catch(u){if(!(u instanceof Unknown))throw u;unk=u}}if(unk)throw unk;return true}
- if(e.any){let unk=null;for(const x of e.any){try{if(ev(x,p,on))return true}catch(u){if(!(u instanceof Unknown))throw u;unk=u}}if(unk)throw unk;return false}
- if(e.not)return!ev(e.not,p,on);
- if(e.event)return(e.event==='INCORPORATED'&&p.incorporation_date)||(p.events||[]).includes(e.event);
- if(e.derived)return D[e.derived](p,on);
- if(e.fact){let a=fact(p,e.fact);for(const op of['eq','ne','lt','lte','gt','gte'])if(op in e){let t=e[op];if(t&&typeof t==='object'&&t.threshold)t=thOn(t.threshold,on).value;if(e.fact.endsWith('_date')){a=pd(a);t=pd(t)}return{eq:a===t||+a===+t&&a instanceof Date,ne:a!==t,lt:a<t,lte:a<=t,gt:a>t,gte:a>=t}[op]}}
- throw new Error('bad expr');
-}
-function evaluate(o,p,on){
- for(const n of o.decision_tree){
-  if('else' in n)return{o,out:n.else,v:n.variant||''};
-  try{if(ev(n.if,p,on))return{o,out:n.then,v:n.variant||n.reason||'',ref:n.ref}}
-  catch(u){if(u instanceof Unknown)return{o,out:'REVIEW_REQUIRED',v:'Cannot decide: '+u.message};throw u}
- }
- return{o,out:'NOT_TRIGGERED',v:''};
-}
-
-/* ---------- checker ---------- */
-const num=id=>{const v=$(id).value;return v===''?undefined:Number(v)};
-function profile(){
- const sub=$('#f_sub').checked;
- return{entity_type:$('#f_pub').checked?'PUBLIC_LIMITED':'PRIVATE_LIMITED',has_share_capital:true,is_opc:false,is_holding_company:sub,is_subsidiary_company:sub,is_section8:false,is_special_act_company:false,is_government_company:false,is_holding_or_subsidiary_of_public:false,is_dpiit_startup:$('#f_dpiit').checked,ro_address_in_spice:true,has_corporate_shareholder:sub,books_electronic:true,has_din:true,
-  director_count:num('#f_dir'),director_count_after_event:Math.max(0,(num('#f_dir')||0)-1),has_resident_director:true,first_fy_completed:$('#f_inc').value?pd($('#f_asof').value)>firstFyEnd(pd($('#f_inc').value)):undefined,
-  has_outstanding_loans_or_receipts:$('#f_loans').checked,has_mse_dues_over_45_days:$('#f_msme').checked,public_borrowings:0,net_worth_prev_fy:0,net_profit_prev_fy:0,
-  incorporation_date:$('#f_inc').value||undefined,paid_up_capital:num('#f_puc'),turnover_prev_fy:num('#f_to'),paid_up_plus_reserves:num('#f_res'),total_revenue_curr_fy:num('#f_rev'),max_bank_borrowings_prev_fy:num('#f_bor'),max_bank_borrowings_curr_fy:num('#f_bor'),
-  events:[...document.querySelectorAll('[data-ev]:checked')].map(x=>x.dataset.ev)};
-}
-const ORDER=[['REVIEW_REQUIRED','Needs professional review'],['OUT_OF_SCOPE','Outside V1 scope'],['APPLIES_MODIFIED','Applies, in modified form'],['APPLIES','Applies'],['NOT_APPLICABLE','Not applicable'],['NOT_TRIGGERED','Not triggered by any event']];
-function runChecker(){
- if(!KB)return;
- const p=profile(),on=pd($('#f_asof').value||'2026-12-04');
- const rs=KB.obligations.map(o=>evaluate(o,p,on));
- let small='';try{small=D.is_small_company(p,on)?'Small company on this date':'Not a small company on this date'}catch(u){small='Small-company status unknown: '+u.message}
- $('#res').innerHTML=`<p><b>${esc(small)}.</b> <span class="mute">${rs.filter(r=>r.out.startsWith('APPLIES')).length} obligations apply, ${rs.filter(r=>r.out==='REVIEW_REQUIRED').length} need review.</span></p>`+
- ORDER.map(([k,l])=>{const g=rs.filter(r=>r.out===k);if(!g.length)return'';const fold=k.startsWith('NOT_');
-  const items=g.map(r=>`<li><span class="mute small">${esc(r.o.obligation_id)}</span> ${esc(r.o.obligation_name)}${r.v?`<small>${esc(r.v)}</small>`:''}</li>`).join('');
-  const head=`<span class="chip c-${k}">${g.length}</span> ${esc(l)}`;
-  return fold?`<details><summary><h3 style="display:inline-flex;gap:8px">${head}</h3></summary><ul>${items}</ul></details>`:`<h3>${head}</h3><ul>${items}</ul>`}).join('');
-}
-$('#pf').addEventListener('input',runChecker);
-$('#pf').addEventListener('reset',()=>setTimeout(runChecker,0));
-
-/* ---------- timeline ---------- */
-function milestones(){
- const v=$('#incd').value;if(!v)return[];
- const inc=pd(v),fy=firstFyEnd(inc),agm=addM(fy,9);
- const small=$('#tlsmall').checked;
- const m=[[inc,'Incorporated','SPICe+','base'],[addD(inc,30),'Registered office verified','DL-RO-30'],[addD(inc,30),'First Board meeting','DL-FIRST-BM'],[addD(inc,30),'First auditor appointed','DL-FIRST-AUD'],
-  [addM(inc,2),'Share certificates issued','DL-CERT-INC'],[addD(inc,180),'INC-20A filed','DL-INC20A'],[fy,'First FY ends','s.2(41)','base'],
-  [new Date(fy.getFullYear(),5,30),'DPT-3 (if receipts)','DL-DPT3'],[agm,'First AGM held','DL-AGM-FIRST'],[addD(agm,30),'AOC-4 filed','DL-AOC4'],[addD(agm,60),small?'MGT-7A filed':'MGT-7 filed','DL-MGT7']];
- return m.map(([d,l,r,k])=>({d,l,r,k})).sort((a,b)=>a.d-b.d);
-}
-const svg=$('#tl');
-function drawTL(){
- const ms=milestones();
- $('#tlist').innerHTML=ms.map(x=>`<li><time>${esc(fmt(x.d))}</time><span>${esc(x.l)} <span class="mute small">${esc(x.r)}</span></span></li>`).join('');
- if(!ms.length){svg.innerHTML='';return}
- const W=svg.clientWidth,H=svg.clientHeight;if(!W)return;
- const grp=[];for(const m of ms){const g=grp.find(g=>+g.d===+m.d&&g.k===m.k);if(g){g.l+=', '+m.l.charAt(0).toLowerCase()+m.l.slice(1);g.r+=', '+m.r}else grp.push({...m})}
- grp.forEach(m=>{m.sub=`${fmt(m.d)} · ${m.r}`;m.w=Math.max(m.l.length*7.6,m.sub.length*6.6)+12});
- const L=24,R=Math.min(W*.4,Math.max(24,...grp.slice(-2).map(m=>m.w))),axisY=H-46;
- const t0=ms[0].d,t1=ms[ms.length-1].d,span=(t1-t0)||1;
- const X=d=>L+(d-t0)/span*(W-L-R);
- const today=new Date();today.setHours(0,0,0,0);
- let ticks='';const c=new Date(t0.getFullYear(),t0.getMonth()+1,1);let i=0;
- while(c<=t1){const x=X(c);const lab=c.getMonth()===0?String(c.getFullYear()):c.toLocaleDateString('en-IN',{month:'short'});
-  ticks+=`<line x1="${x}" x2="${x}" y1="${axisY}" y2="${axisY+(c.getMonth()===0?12:6)}" stroke="var(--ink)" stroke-width="1"/>`;
-  if(W>=520||i%2===0)ticks+=`<text x="${x}" y="${axisY+28}" text-anchor="middle" font-size="13" fill="var(--mute)">${lab}</text>`;
-  c.setMonth(c.getMonth()+1);i++}
- const lh=34,maxLanes=Math.max(3,Math.floor((axisY-20)/lh)),placed=[];
- // right-to-left: every label extends rightwards, so it must sit above every leader it spans
- const marks=[...grp].reverse().map(m=>{const x=X(m.d),x0=x-6,x1=x0+m.w;
-  let lane=Math.max(0,...placed.filter(p=>p.x>=x0-4&&p.x<=x1+4).map(p=>p.lane+1));
-  while(placed.some(p=>p.lane===lane&&!(x1<p.a||x0>p.b)))lane++;
-  lane=Math.min(lane,maxLanes-1);placed.push({lane,a:x0,b:x1,x});
-  return{m,x,anchor:'start',lane}});
- const due=ms.find(m=>m.k!=='base'&&m.d>=today);
- svg.innerHTML=`<line x1="${L}" x2="${W-R}" y1="${axisY}" y2="${axisY}" stroke="var(--ink)" stroke-width="2"/>`+ticks+
-  (today>=t0&&today<=t1?`<line x1="${X(today)}" x2="${X(today)}" y1="12" y2="${axisY+12}" stroke="var(--or)" stroke-width="2"/><text x="${X(today)+6}" y="${axisY+42}" font-size="13" fill="var(--or2)">today</text>`:'')+
-  marks.map(({m,x,anchor,lane})=>{const y=axisY-28-lane*lh;const hot=due&&+m.d===+due.d&&m.k!=='base';const col=hot?'var(--or)':(m.k==='base'?'var(--mute)':'var(--ink)');const tx=anchor==='start'?x+8:x-8;
-   return`<g class="mk"><line x1="${x}" x2="${x}" y1="${y+4}" y2="${axisY}" stroke="${col}" stroke-width="1" stroke-dasharray="${m.k==='base'?'3 3':'0'}"/><circle cx="${x}" cy="${axisY}" r="${hot?6:4.5}" fill="${col}"/>
-   <text x="${tx}" y="${y}" text-anchor="${anchor}" font-size="14" font-weight="500" fill="${hot?'var(--or2)':'var(--ink)'}">${esc(m.l)}</text>
-   <text x="${tx}" y="${y+15}" text-anchor="${anchor}" font-size="13" fill="var(--mute)">${esc(m.sub)}</text></g>`}).join('');
- $('#ro').textContent=due?`Next due: ${due.l}, ${fmt(due.d)}`:'All first-cycle deadlines in this example have passed';
-}
-const roTL=new ResizeObserver(drawTL);roTL.observe(svg);
-$('#incd').addEventListener('input',drawTL);$('#tlsmall').addEventListener('change',drawTL);
-
-/* ---------- register ---------- */
-const dlMap={};let shown=[];
-function regRows(){
- const q=$('#q').value.trim().toLowerCase(),c=$('#fc').value,s=$('#fs').value,f=$('#ff').checked;
- shown=KB.obligations.filter(o=>(!c||o.category===c)&&(!s||o.research_status===s)&&(!f||o.review_flags.length)&&(!q||JSON.stringify([o.obligation_id,o.obligation_name,o.sections.map(x=>'s.'+x),o.mca_forms,o.plain_summary,o.responsible_person]).toLowerCase().includes(q)));
- $('#count').textContent=`${shown.length} of ${KB.obligations.length} obligations`;
- $('#tbl tbody').innerHTML=shown.map(o=>`<tr class="ob" tabindex="0" data-id="${esc(o.obligation_id)}" aria-expanded="false"><td class="id" data-l="ID">${esc(o.obligation_id)}</td><td data-l="Obligation"><b style="font-weight:500">${esc(o.obligation_name)}</b><div class="small mute">${esc(o.category)}</div></td><td data-l="Law">${esc(o.sections.map(x=>x==='–'?x:'s.'+x).join(', '))}</td><td data-l="Form">${esc(o.mca_forms.join(', ')||'–')}</td><td data-l="Deadline">${esc(o.deadline)}</td><td data-l="Status"><span class="chip">${esc(o.legal_review_status)}</span>${o.review_flags.length?` <span class="chip c-APPLIES_MODIFIED">${o.review_flags.length} open</span>`:''}${o.product_status!=='In Scope'?' <span class="chip c-OUT_OF_SCOPE">Out of scope</span>':''}</td></tr>`).join('');
-}
-const exprT=e=>e.all?'('+e.all.map(exprT).join(' AND ')+')':e.any?'('+e.any.map(exprT).join(' OR ')+')':e.not?'NOT '+exprT(e.not):e.event?'event '+e.event:e.derived?e.derived.replaceAll('_',' '):e.fact?`${e.fact} ${['eq','ne','lt','lte','gt','gte'].filter(k=>k in e).map(k=>({eq:'=',ne:'≠',lt:'<',lte:'≤',gt:'>',gte:'≥'})[k]+' '+(e[k]&&e[k].threshold?e[k].threshold:JSON.stringify(e[k])))[0]}`:JSON.stringify(e);
-function detail(o){
- const src=Object.fromEntries(KB.sources.map(s=>[s.source_id,s])),pen=Object.fromEntries(KB.penalties.map(p=>[p.penalty_id,p]));
- const tree=o.decision_tree.map(n=>'else' in n?`ELSE → ${n.else}${n.variant?'  ['+n.variant+']':''}`:`IF ${exprT(n.if)}\n   THEN ${n.then}${(n.variant||n.reason)?'  ['+(n.variant||n.reason)+']':''}`).join('\n');
- const dls=o.deadline_rule_ids.map(id=>(dlMap[id]||[]).map(d=>`${d.deadline_rule_id} v${d.version}: ${d.type} · ${d.anchor}${d.offset?' + '+JSON.stringify(d.offset):''} · ${d.valid_from}→${d.valid_to||'now'} · ${d.verification_status}`).join('\n')).join('\n');
- return`<td colspan="6"><p>${esc(o.plain_summary)}</p><div class="dgrid">
- <div><b>Applicability</b>${esc(o.applicability)}</div><div><b>Trigger</b>${esc(o.trigger_condition)}</div><div><b>Threshold</b>${esc(o.threshold)}</div>
- <div><b>Responsible</b>${esc(o.responsible_person)}</div><div><b>Documents</b>${esc(o.required_documents.join('; ')||'–')}</div>
- <div><b>Consequence</b>${esc(o.consequence)}${o.penalty_ids.map(id=>pen[id]&&pen[id].quantum_status==='Needs-Verification'?` <span class="chip c-APPLIES_MODIFIED">${esc(id)} quantum to verify</span>`:'').join('')}</div>
- <div><b>Sources</b>${o.source_ids.map(id=>src[id]?`<a href="${esc(src[id].url)}" rel="noopener">${esc(id)}</a> ${esc(src[id].reference)}`:esc(id)).join('<br>')||'–'}</div>
- <div><b>Research</b>${esc(o.research_status)} · confidence ${esc(o.confidence)} · effective ${esc(o.effective_from||'–')} · checked ${esc(o.last_verified)}</div></div>
- ${o.review_flags.map(f=>`<div class="flag">${esc(f)}</div>`).join('')}${o.good_practice_notes?`<div class="flag" style="border-color:var(--mute)">Good practice: ${esc(o.good_practice_notes)}</div>`:''}
- <div class="dgrid" style="margin-top:12px"><div><b>Decision tree</b><pre>${esc(tree)}</pre></div><div><b>Deadline rules</b><pre>${esc(dls||'–')}</pre></div></div></td>`;
-}
-function toggle(tr){
- const nx=tr.nextElementSibling;if(nx&&nx.classList.contains('det')){nx.remove();tr.setAttribute('aria-expanded','false');return}
- const o=KB.obligations.find(x=>x.obligation_id===tr.dataset.id);const d=document.createElement('tr');d.className='det';d.innerHTML=detail(o);tr.after(d);tr.setAttribute('aria-expanded','true');
-}
-$('#tbl').addEventListener('click',e=>{if(e.target.closest('a'))return;const tr=e.target.closest('tr.ob');if(tr)toggle(tr)});
-$('#tbl').addEventListener('keydown',e=>{const tr=e.target.closest('tr.ob');if(tr&&(e.key==='Enter'||e.key===' ')){e.preventDefault();toggle(tr)}});
-['#q','#fc','#fs','#ff'].forEach(s=>$(s).addEventListener('input',regRows));
-$('#copy').addEventListener('click',async()=>{
- const cq=v=>'"'+String(v??'').replaceAll('"','""')+'"';
- const rows=[['Obligation ID','Name','Category','Section','Rules','Forms','Deadline','Deadline rule ids','Responsible','Consequence','Sources','Research status','Legal review','Product status']].concat(shown.map(o=>[o.obligation_id,o.obligation_name,o.category,o.sections.join('; '),o.rules.join('; '),o.mca_forms.join('; '),o.deadline,o.deadline_rule_ids.join('; '),o.responsible_person,o.consequence,o.source_ids.join('; '),o.research_status,o.legal_review_status,o.product_status]));
- try{await navigator.clipboard.writeText(rows.map(r=>r.map(cq).join(',')).join('\n'));$('#copy').textContent=`Copied ${shown.length} rows`}catch(e){$('#copy').textContent='Copy blocked by browser'}
- setTimeout(()=>$('#copy').textContent='Copy as CSV',2200);
-});
-
-/* ---------- boot ---------- */
-function boot(kb){
- KB=kb;kb.deadline_rules.forEach(d=>(dlMap[d.deadline_rule_id]=dlMap[d.deadline_rule_id]||[]).push(d));
- const m=kb.validation.metrics;
- $('#lede').textContent=`${m.in_scope_obligations} founder obligations under the Companies Act, 2013, each traced to its section, rule and source. ${m.approved_obligations} are approved so far: all ${m.pending_legal_reviews} entries await review by a Company Secretary.`;
- const F=[[m.in_scope_obligations,'In-scope obligations'],[m.research_verified_obligations,'Research-verified'],[m.obligations_with_open_review_flags,'With open review points',1],[m.out_of_scope_obligations,'Excluded, with referral'],[m.unverified_thresholds,'Unverified thresholds, blocked',1],[`${m.tests_passed}/${m.tests_run}`,'Decision-tree tests passing']];
- $('#figs').innerHTML=F.map(([v,l,h])=>`<div class="fig1${h?' hot':''}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
- const cats=[...new Set(kb.obligations.map(o=>o.category))];$('#fc').innerHTML+=cats.map(c=>`<option>${esc(c)}</option>`).join('');
- const fails=kb.validation.checks.filter(c=>c.status==='FAIL').length,warns=kb.validation.checks.filter(c=>c.status==='WARN').length;
- $('#qah').textContent=fails?`${fails} QA checks failing`:`All structural QA checks pass. ${warns} legal-verification warnings stay open`;
- $('#qap').textContent='Warnings are open legal-verification items. They are blocked in the engine and listed in the Pending Legal Reviews sheet. No obligation can be marked Approved without a recorded professional review: a database trigger enforces this.';
- $('#checks').innerHTML=kb.validation.checks.map(c=>`<li><span class="st-${esc(c.status)}">${esc(c.status)}</span><span>${esc(c.check)}${c.items.length&&c.status!=='PASS'?`<div class="small mute">${esc(c.items.slice(0,6).join(' · '))}</div>`:''}</span><span class="mute small">${c.count||''}</span></li>`).join('');
- const ML=[['Total obligations created',m.total_obligations],['Verified obligations (research)',m.research_verified_obligations],['…with no open review points',m.research_verified_no_open_flags],['Pending legal reviews',m.pending_legal_reviews],['Missing statutory references',m.missing_statutory_references],['Unverified thresholds',m.unverified_thresholds],['Missing deadline calculations',m.missing_deadline_calculations],['Unverified current deadline rules',m.unverified_current_deadline_rules],['Penalty amounts to verify',m.penalties_needing_quantum_verification],['Out-of-scope obligations',m.out_of_scope_obligations]];
- $('#metrics').innerHTML=ML.map(([l,v])=>`<li><span style="font-weight:600;font-variant-numeric:tabular-nums">${esc(v)}</span><span>${esc(l)}</span><span></span></li>`).join('');
- $('#srct tbody').innerHTML=kb.sources.map(s=>`<tr><td class="id" data-l="ID">${esc(s.source_id)}</td><td data-l="Source"><a href="${esc(s.url)}" rel="noopener">${esc(s.title)}</a>${s.alt_url?`<div class="small"><a class="mute" href="${esc(s.alt_url)}" rel="noopener">secondary confirmation</a></div>`:''}</td><td data-l="Reference" class="small">${esc(s.reference)}</td><td data-l="Status"><span class="chip${s.research_status==='Needs-Verification'?' c-REVIEW_REQUIRED':s.research_status==='Verified-Secondary'?' c-APPLIES_MODIFIED':''}">${esc(s.research_status)}</span></td></tr>`).join('');
- $('#amd').innerHTML=[...kb.amendments].sort((a,b)=>(b.effective||'9999').localeCompare(a.effective||'9999')).map(a=>`<li><time>${esc(a.effective||'pending')}</time>${esc(a.title)}<div class="small mute">${esc(a.instrument)} · ${esc(a.change_type)}</div></li>`).join('');
- $('#oos').innerHTML=kb.obligations.filter(o=>o.product_status!=='In Scope').map(o=>`<li>${esc(o.obligation_name)}</li>`).join('');
- regRows();runChecker();drawTL();
-}
-drawTL();
-fetch('kb.json').then(r=>{if(!r.ok)throw new Error(r.status);return r.json()}).then(boot).catch(e=>{$('#figs').innerHTML=`<div class="fig1"><b>!</b><span>Could not load kb.json (${esc(e.message)})</span></div>`});
-}
-</script>
+ </aside>
+ <main id="main"><div class="wrap"><p class="mute">Loading your compliance data…</p></div></main>
+</div>
+<dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<script src="copy.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
