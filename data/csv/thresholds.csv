@@ -1,0 +1,31 @@
+﻿Threshold ID,Version,Metric,Operator,Value,Unit,Valid From,Valid To,Section,Rule,Source,Company class,Verification,Note
+TH-SMALL-PUC,1,paid_up_capital,<=,5000000,INR,2014-04-01,2021-03-31,s.2(85)(i),R-DEF-2T,SRC-001,Private company (not holding/subsidiary/s.8/special Act),Verified-Statute,
+TH-SMALL-PUC,2,paid_up_capital,<=,20000000,INR,2021-04-01,2022-09-14,s.2(85)(i),R-DEF-2T,SRC-012,same,Verified-Statute,
+TH-SMALL-PUC,3,paid_up_capital,<=,40000000,INR,2022-09-15,2025-11-30,s.2(85)(i),R-DEF-2T,SRC-020,same,Verified-Statute,
+TH-SMALL-PUC,4,paid_up_capital,<=,100000000,INR,2025-12-01,,s.2(85)(i),R-DEF-2T,SRC-021,same,Verified-Secondary,"Statutory ceiling in s.2(85) is ₹10 crore (as amended 2017), so the rule now sits at the ceiling."
+TH-SMALL-TO,1,turnover_prev_fy,<=,20000000,INR,2014-04-01,2021-03-31,s.2(85)(ii),R-DEF-2T,SRC-001,same,Verified-Statute,
+TH-SMALL-TO,2,turnover_prev_fy,<=,200000000,INR,2021-04-01,2022-09-14,s.2(85)(ii),R-DEF-2T,SRC-012,same,Verified-Statute,
+TH-SMALL-TO,3,turnover_prev_fy,<=,400000000,INR,2022-09-15,2025-11-30,s.2(85)(ii),R-DEF-2T,SRC-020,same,Verified-Statute,
+TH-SMALL-TO,4,turnover_prev_fy,<=,1000000000,INR,2025-12-01,,s.2(85)(ii),R-DEF-2T,SRC-021,same,Verified-Secondary,
+TH-CS-PUC,1,paid_up_capital,>=,100000000,INR,2014-06-09,,s.203(1),R-MPR-8A,SRC-014,Private company,Verified-Statute,Whole-time company secretary mandatory.
+TH-MGT8-PUC,1,paid_up_capital,>=,100000000,INR,2014-04-01,,s.92(2),R-MA-11,SRC-003,Any company (OR with TH-MGT8-TO),Verified-Statute,
+TH-MGT8-TO,1,turnover_prev_fy,>=,500000000,INR,2014-04-01,,s.92(2),R-MA-11,SRC-003,Any company (OR with TH-MGT8-PUC),Verified-Statute,Rule refers to 'turnover'; whether current or preceding FY is used needs professional confirmation.
+TH-XBRL-PUC,1,paid_up_capital,>=,50000000,INR,2015-06-30,,s.137,R-XBRL-3,SRC-015,Any company (OR with TH-XBRL-TO),Verified-Statute,
+TH-XBRL-TO,1,turnover_prev_fy,>=,1000000000,INR,2015-06-30,,s.137,R-XBRL-3,SRC-015,Any company (OR with TH-XBRL-PUC),Verified-Statute,
+TH-IA-TO,1,turnover_prev_fy,>=,2000000000,INR,2014-04-01,,s.138,R-ACC-13,SRC-004,Private company (OR with TH-IA-BORR),Verified-Statute,
+TH-IA-BORR,1,max_bank_borrowings_prev_fy,>,1000000000,INR,2014-04-01,,s.138,R-ACC-13,SRC-004,Private company – loans from banks/PFIs at any point in preceding FY,Verified-Statute,
+TH-ROT-PUC,1,paid_up_capital,>=,500000000,INR,2014-04-01,,s.139(2),R-AUD-5,SRC-006,Private company,Verified-Statute,
+TH-ROT-PBORR,1,public_borrowings,>=,500000000,INR,2014-04-01,,s.139(2),R-AUD-5,SRC-006,All companies – borrowings from FIs/banks or public deposits,Verified-Statute,
+TH-CSR-NW,1,net_worth_prev_fy,>=,5000000000,INR,2021-01-22,,s.135(1),–,SRC-001,Any company (OR),Verified-Statute,"From 2021 amendment, test is 'immediately preceding financial year'. Pending Bill (SRC-032) proposes changes – NOT in force."
+TH-CSR-TO,1,turnover_prev_fy,>=,10000000000,INR,2021-01-22,,s.135(1),–,SRC-001,Any company (OR),Verified-Statute,
+TH-CSR-NP,1,net_profit_prev_fy,>=,50000000,INR,2021-01-22,,s.135(1),–,SRC-001,Any company (OR),Verified-Statute,
+TH-CARO-PUCRES,1,paid_up_plus_reserves,<=,10000000,INR,2021-04-01,,s.143(11),CARO 2020 para 1(2)(v),SRC-016,Private co. (exemption – ALL conditions),Verified-Statute,
+TH-CARO-BORR,1,max_bank_borrowings_curr_fy,<=,10000000,INR,2021-04-01,,s.143(11),CARO 2020 para 1(2)(v),SRC-016,Private co. (exemption – ALL conditions),Verified-Statute,
+TH-CARO-REV,1,total_revenue_curr_fy,<=,100000000,INR,2021-04-01,,s.143(11),CARO 2020 para 1(2)(v),SRC-016,Private co. (exemption – ALL conditions),Verified-Statute,
+TH-IFC-TO,1,turnover_latest_audited,<,500000000,INR,2017-06-13,,s.143(3)(i),G.S.R. 583(E),SRC-019,Private company exemption (OR with TH-IFC-BORR),Needs-Verification,AND/OR structure of the two conditions must be confirmed from notification text.
+TH-IFC-BORR,1,max_borrowings_curr_fy,<,250000000,INR,2017-06-13,,s.143(3)(i),G.S.R. 583(E),SRC-019,Private company exemption,Needs-Verification,
+TH-PVT-MEMBERS,1,member_count,<=,200,members,2014-04-01,,s.2(68),–,SRC-001,Private company (excl. employee-members as per proviso),Verified-Statute,
+TH-MIN-DIR,1,director_count,>=,2,directors,2014-04-01,,s.149(1)(a),–,SRC-001,Private company,Verified-Statute,
+TH-MAX-DIR,1,director_count,<=,15,directors,2014-04-01,,s.149(1)(b),–,SRC-001,Any company (more by special resolution),Verified-Statute,
+TH-RES-DIR,1,days_in_india_fy,>=,182,days,2018-05-07,,s.149(3),–,SRC-001,At least one director,Needs-Verification,Basis changed from 'previous calendar year' to 'financial year' by 2017 amendment; commencement date to confirm.
+TH-STARTUP-CN,1,convertible_note_tranche,>=,2500000,INR,2016-06-29,,s.73,R-DEP-2 (xvii),SRC-010,DPIIT-recognised start-up,Needs-Verification,Conversion window (10 years) and amendment dates to confirm.

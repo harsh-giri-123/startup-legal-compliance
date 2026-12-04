@@ -1,0 +1,32 @@
+﻿Penalty ID,Section,Applies to,Consequence,Nature,Quantum status
+PEN-4-5,4(5),Company / persons furnishing wrong particulars for name,Name reserved on wrong/incorrect information may be cancelled; company liable to penalty up to ₹1 lakh; Tribunal may direct change of name / strike off / winding up.,"Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-10A,"10A(2),(3)",Company and officers in default,"Company: ₹50,000. Every officer in default: ₹1,000 per day of default, max ₹1,00,000. ROC may initiate removal of name (s.248) if company is not carrying on business.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-12,12(8),Company and officers in default,"₹1,000 per day of default, max ₹1,00,000 (company and each officer in default).","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-39,39(5),"Company, promoters, directors in default","₹1,000 per day of default or ₹1,00,000, whichever is less.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-42,42(10),"Company, promoters, directors","Contravention of s.42: penalty up to the amount raised through the offer or ₹2 crore, whichever is lower; refund of monies within 30 days of order.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-42-PAS3,42(11),"Company, promoters, directors","Default in filing return of allotment: ₹1,000 per day of default, max ₹25,00,000.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-56,56(6),Company and officers in default,"₹50,000 (company and each officer in default).","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-64,64(2),Company and officers in default,"₹500 per day of default; max ₹5,00,000 for company and ₹1,00,000 for officer.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-88,88(5),Company and officers in default,"Penalty for non-maintenance of registers: company ₹3,00,000; officer in default ₹50,000.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-90-IND,90(10),Individual (SBO) who fails to declare,"₹50,000 and ₹1,000 per day of continuing failure, max ₹2,00,000.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-90-CO,90(11),Company / officers,"Company: ₹1,00,000 + ₹500 per day continuing, max ₹5,00,000. Officer: ₹25,000 + ₹200 per day, max ₹1,00,000.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-92,92(5),Company and officers in default,"₹10,000 + ₹100 per day of continuing failure; max ₹2,00,000 (company) and ₹50,000 (officer).","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-99,99,Company and officers in default,"Fine up to ₹1,00,000 and, for continuing default, further fine up to ₹5,000 per day.",Fine (criminal – court),Verified-Statute
+PEN-117,117(2),Company / officers,"Company: ₹10,000 + ₹100 per day, max ₹2,00,000. Officer: ₹10,000 + ₹100 per day, max ₹50,000.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-118,118(11),Company / officers,"Company: ₹25,000. Every officer in default: ₹5,000.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-128,128(6),"MD, WTD in charge of finance, CFO or other responsible person","Imprisonment up to 1 year or fine ₹50,000 to ₹5,00,000, or both.",Fine / imprisonment (criminal),Needs-Verification
+PEN-134,134(8),Company / officers,"Company: ₹3,00,000. Every officer in default: ₹50,000.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-135,135(7),Company / officers,"Company: twice the unspent amount or ₹1 crore, whichever less; officer: 1/10th of unspent amount or ₹2 lakh, whichever less.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-137,137(3),Company / MD / CFO / other responsible,"Company: ₹10,000 + ₹100 per day, max ₹2,00,000. MD/CFO etc.: ₹10,000 + ₹100 per day, max ₹50,000.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-140,140(3),Auditor,"₹50,000 or the auditor's remuneration, whichever is less; continuing failure ₹500 per day, max ₹2,00,000.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-147,147(1),Company / officers,Contravention of ss.139-146: company and officers in default liable – quantum to be confirmed from current text after 2020 amendment.,"Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-159,159,Individual / director,"Default under ss.152, 155, 156: penalty up to ₹50,000; continuing default up to ₹500 per day.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-172,172,Company / officers,"Default under Chapter XI (ss.149-172) where no specific penalty: ₹50,000 + ₹500 per day continuing; max ₹3,00,000 (company) / ₹1,00,000 (officer).","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-173,173(4),Officer whose duty is to give notice,"₹25,000 for failure to give notice of Board meeting.","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-184,184(4),Director,"Imprisonment up to 1 year or fine ₹50,000 to ₹1,00,000, or both. Contract voidable at option of company (s.184(3)).",Fine / imprisonment (criminal),Verified-Statute
+PEN-203,203(5),Company / directors & KMP,"Company: ₹5,00,000. Director/KMP in default: ₹50,000 + ₹1,000 per day continuing, max ₹5,00,000.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-405,405(4),Company / officers,"Failure to furnish information under s.405 order: company ₹20,000 + ₹1,000 per day continuing, max ₹3,00,000; officer ₹25,000.","Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-450,450,Company / officers,"Residual penalty: ₹10,000 + ₹1,000 per day continuing; max ₹2,00,000 (company) / ₹50,000 (officer).","Penalty (civil, adjudicated by ROC under s.454)",Verified-Statute
+PEN-KYC,Rule 12A + Fees Rules,Director,"DIN marked 'Deactivated due to non-filing of DIR-3 KYC'; reactivation on filing with fee ₹5,000 (amount under the triennial regime to be confirmed).",Fee / DIN deactivation,Needs-Verification
+PEN-DPT3,Rule 21 Deposit Rules,Company / officers,Penalty for contravention of Deposit Rules – quantum to be confirmed.,"Penalty (civil, adjudicated by ROC under s.454)",Needs-Verification
+PEN-FEES,s.403 + Fees Rules,Company,"Late filing attracts additional fees (per-day additional fee under the Registration Offices and Fees Rules, as amended) in addition to any penalty.",Additional fee,Needs-Verification

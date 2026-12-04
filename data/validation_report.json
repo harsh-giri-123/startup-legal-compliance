@@ -1,0 +1,208 @@
+{
+  "generated_on": "2026-12-04",
+  "metrics": {
+    "total_obligations": 65,
+    "in_scope_obligations": 56,
+    "out_of_scope_obligations": 9,
+    "research_verified_obligations": 56,
+    "research_verified_no_open_flags": 34,
+    "pending_legal_reviews": 65,
+    "obligations_with_open_review_flags": 22,
+    "approved_obligations": 0,
+    "missing_statutory_references": 0,
+    "unverified_thresholds": 4,
+    "missing_deadline_calculations": 0,
+    "unverified_current_deadline_rules": 3,
+    "penalties_needing_quantum_verification": 15,
+    "sources_total": 33,
+    "sources_url_checked": 0,
+    "tests_run": 36,
+    "tests_passed": 36,
+    "confidence": {
+      "High": 35,
+      "Medium": 20,
+      "Low": 1
+    },
+    "by_category": {
+      "Incorporation": 7,
+      "Post-Incorporation": 10,
+      "Annual": 13,
+      "Governance": 9,
+      "Event-based": 17
+    }
+  },
+  "checks": [
+    {
+      "check": "Every obligation has a traceable legal source",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Every in-scope obligation cites a section or rule",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Cited sections exist in Legal_Sections",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Cited rules exist in Legal_Rules",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Cited forms exist in Legal_Forms",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "No superseded / outdated MCA form presented as current",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Cited penalties exist in Penalty_Rules",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Every in-scope obligation has a deadline calculation rule",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Deadline rule ids resolve",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Current deadline rules verified (unverified rules are not computed)",
+      "status": "WARN",
+      "count": 3,
+      "items": [
+        "DL-KYC v2",
+        "DL-KYC-CHG v1",
+        "DL-SH4-DELIVER v1"
+      ]
+    },
+    {
+      "check": "Every threshold has statute, rule, effective date, class and source",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Thresholds used in decision trees exist",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Thresholds verified (unverified thresholds are blocked in the engine)",
+      "status": "WARN",
+      "count": 4,
+      "items": [
+        "TH-IFC-BORR v1",
+        "TH-IFC-TO v1",
+        "TH-RES-DIR v1",
+        "TH-STARTUP-CN v1"
+      ]
+    },
+    {
+      "check": "Unverified thresholds are not used by any decision tree",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Every exemption / modified node carries a statutory reason",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "No unverified obligation marked Approved",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "No obligation marked Approved without professional review",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Out-of-scope areas carry the referral message",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Amendments link to existing sources, targets and obligations",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Versioned rules do not overlap in time",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    },
+    {
+      "check": "Decision-tree and deadline test cases pass",
+      "status": "PASS",
+      "count": 0,
+      "items": []
+    }
+  ],
+  "issues": [
+    {
+      "check": "Current deadline rules verified (unverified rules are not computed)",
+      "severity": "warning",
+      "item": "DL-KYC v2"
+    },
+    {
+      "check": "Current deadline rules verified (unverified rules are not computed)",
+      "severity": "warning",
+      "item": "DL-KYC-CHG v1"
+    },
+    {
+      "check": "Current deadline rules verified (unverified rules are not computed)",
+      "severity": "warning",
+      "item": "DL-SH4-DELIVER v1"
+    },
+    {
+      "check": "Thresholds verified (unverified thresholds are blocked in the engine)",
+      "severity": "warning",
+      "item": "TH-IFC-BORR v1"
+    },
+    {
+      "check": "Thresholds verified (unverified thresholds are blocked in the engine)",
+      "severity": "warning",
+      "item": "TH-IFC-TO v1"
+    },
+    {
+      "check": "Thresholds verified (unverified thresholds are blocked in the engine)",
+      "severity": "warning",
+      "item": "TH-RES-DIR v1"
+    },
+    {
+      "check": "Thresholds verified (unverified thresholds are blocked in the engine)",
+      "severity": "warning",
+      "item": "TH-STARTUP-CN v1"
+    }
+  ]
+}

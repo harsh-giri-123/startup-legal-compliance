@@ -1,0 +1,45 @@
+﻿Form,Name,Purpose,Section,Rule,Status,Portal,Note
+SPICe+ Part A (INC-32),Simplified Proforma for Incorporating Company Electronically Plus – Part A,Name reservation,4(4),R-INC-9,Current,MCA21 V3,
+RUN,Reserve Unique Name,Name reservation (standalone web service),4(4),R-INC-9,Current,MCA21 V3,
+SPICe+ Part B (INC-32),SPICe+ – Part B,"Incorporation, DIN, PAN, TAN etc.",7,R-INC-12,Current,MCA21 V3,
+INC-33,e-Memorandum of Association,Linked MOA,4,R-INC-12,Current,MCA21 V3,
+INC-34,e-Articles of Association,Linked AOA,5,R-INC-12,Current,MCA21 V3,
+INC-35 (AGILE-PRO-S),AGILE-PRO-S,"GSTIN (optional), EPFO, ESIC, bank account, Professional Tax (where applicable)",7,R-INC-12,Current,MCA21 V3,
+INC-9,Declaration by subscribers and first directors,Declaration under s.7(1)(c),7(1)(c),R-INC-12,Current,MCA21 V3,
+INC-20A,Declaration for commencement of business,s.10A declaration,10A,R-INC-23A,Current,MCA21 V3,
+INC-22,Notice of situation or change of situation of registered office,RO verification / change,12,R-INC-25,Current,MCA21 V3,
+INC-22A (ACTIVE),Active Company Tagging Identities and Verification,One-time tagging for companies incorporated on/before 31-12-2017,12,R-INC-25,Not applicable to new companies,MCA21 V3,Not presented as a current obligation for companies incorporated after 31-12-2017.
+INC-23,Application to Regional Director for approval to shift registered office,Shift of RO between ROCs in the same state (out of scope),13(4),–,Current,MCA21 V3,
+INC-24,Application for approval of Central Government for change of name,Change of name,13(2),R-INC-29,Current,MCA21 V3,
+MGT-7,Annual return,Annual return – other than OPC/small company,92,R-MA-11,Current,MCA21 V3,
+MGT-7A,Abridged annual return,Annual return – OPC and small company,92,R-MA-11,Current,MCA21 V3,
+MGT-8,Certificate by company secretary in practice,Certification of annual return above thresholds,92(2),R-MA-11,Current,MCA21 V3,"Attachment, not a standalone e-form."
+MGT-14,Filing of resolutions and agreements to the Registrar,Special resolutions etc.,117,R-MA-24,Current,MCA21 V3,
+AOC-4,Form for filing financial statement,Financial statements,137,R-ACC-12,Current,MCA21 V3,
+AOC-4 (XBRL),Financial statements in XBRL,Financial statements – XBRL class,137,R-XBRL-3,Current,MCA21 V3,
+ADT-1,Information to the Registrar by company for appointment of auditor,Auditor appointment,139,R-AUD-3,Current,MCA21 V3,
+ADT-3,Notice of resignation by the auditor,Auditor resignation,140(2),R-AUD-8,Current,MCA21 V3,
+DIR-2,Consent to act as a director,"Kept by company, not filed",152(5),R-APD-8,Current,MCA21 V3,Not an e-form; retained in company records.
+DIR-3,Application for allotment of DIN,DIN for person not covered by SPICe+,153,R-APD-9,Current,MCA21 V3,
+DIR-3 KYC-Web,KYC of directors (unified web form),Director KYC,–,R-APD-12A,Current,MCA21 V3,From 31-03-2026 a single web form replaces DIR-3 KYC e-form + DIR-3 KYC-Web.
+DIR-3 KYC (e-form),KYC e-form (pre-2026),Director KYC first filing (old regime),–,R-APD-12A-OLD,Superseded 2026-03-31,MCA21 V3,Replaced by unified DIR-3 KYC-Web under G.S.R. 943(E). Do not present as current.
+DIR-8,Intimation by director (non-disqualification),"Kept by company, not filed",164(2),R-APD-14,Current,MCA21 V3,Not an e-form.
+DIR-11,Notice of resignation of a director to the Registrar,Optional filing by resigning director,168(1),R-APD-15,Current,MCA21 V3,
+DIR-12,Particulars of appointment of directors and KMP and changes,Appointment / cessation,170(2),R-APD-18,Current,MCA21 V3,
+SH-1,Share certificate,Physical certificate format,"46, 56",R-SCD-5,Current,MCA21 V3,Not an e-form.
+SH-4,Securities transfer form,Instrument of transfer (physical),56,R-SCD-11,Current,MCA21 V3,Not an e-form.
+SH-7,Notice to Registrar of alteration of share capital,Increase in authorised capital etc.,64,–,Current,MCA21 V3,
+PAS-3,Return of allotment,Allotment of securities,"39(4), 42(8)",R-PAS-12,Current,MCA21 V3,
+PAS-4,Private placement offer cum application letter,Private placement,42,R-PAS-14,Current,MCA21 V3,Not an e-form.
+PAS-5,Record of private placement offer,Private placement,42,R-PAS-14,Current,MCA21 V3,Not an e-form.
+MBP-1,Notice of interest by director,Kept by company,184(1),R-MBP-9,Current,MCA21 V3,Not an e-form.
+MBP-2,"Register of loans, guarantee, security and acquisition",Register,186(9),R-MBP-12,Current,MCA21 V3,Register format.
+MBP-4,Register of contracts with related party,Register,189,R-MBP-16,Current,MCA21 V3,Register format.
+MGT-1,Register of members,Register,88,R-MA-3,Current,MCA21 V3,Register format.
+BEN-1,Declaration by beneficial owner,To the company,90(1),R-SBO-2A,Current,MCA21 V3,Not an e-form.
+BEN-2,Return to Registrar of SBO declarations,SBO filing,90(4),R-SBO-2A,Current,MCA21 V3,
+BEN-3,Register of significant beneficial owners,Register,90(2),R-SBO-2A,Current,MCA21 V3,
+BEN-4,Notice seeking information about SBO,Company to members,90(5),R-SBO-2A,Current,MCA21 V3,
+DPT-3,Return of deposits,Annual return of deposits / exempted receipts,73,R-DEP-16,Current,MCA21 V3,
+MSME Form I,Half-yearly return – outstanding payments to micro/small enterprises,MSME dues > 45 days,405,–,Current,MCA21 V3,Form revised by 2024 Amendment Order.
+CHG-1,Application for registration of creation/modification of charge,Charges (out of scope),77,–,Current,MCA21 V3,

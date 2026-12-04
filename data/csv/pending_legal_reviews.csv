@@ -1,0 +1,103 @@
+﻿Item type,ID,Name,Research status,Confidence,Open review points,Legal Review Status
+Obligation,OB-INC-001,Reserve the company name,Verified-Statute,High,General professional review,Pending
+Obligation,OB-INC-002,Obtain Digital Signature Certificates (DSC),Verified-Statute,Medium,DSC class and issuance are governed by IT Act / CCA guidelines – confirm current class requirement.,Pending
+Obligation,OB-INC-003,Obtain Director Identification Number (DIN),Verified-Statute,High,General professional review,Pending
+Obligation,OB-INC-004,"File incorporation application (SPICe+ with e-MOA, e-AOA, AGILE-PRO-S, INC-9)",Verified-Statute,High,General professional review,Pending
+Obligation,OB-INC-005,Draft the Memorandum of Association (MOA),Verified-Statute,High,General professional review,Pending
+Obligation,OB-INC-006,Draft the Articles of Association (AOA) with private-company restrictions,Verified-Statute,High,General professional review,Pending
+Obligation,OB-INC-007,Establish and verify the registered office,Verified-Statute,Medium,Confirm commencement of the 2017 amendment that changed '15th day' to 'within 30 days'.,Pending
+Obligation,OB-POST-001,Hold the first Board meeting,Verified-Statute,High,General professional review,Pending
+Obligation,OB-POST-002,Appoint the first auditor,Verified-Statute,Medium,Whether ADT-1 must be filed for a first auditor appointed by the Board under s.139(6) is an interpretation point; many professionals file it as a precaution. Treated as REVIEW.,Pending
+Obligation,OB-POST-003,File declaration for commencement of business (INC-20A),Verified-Statute,High,General professional review,Pending
+Obligation,OB-POST-004,Issue share certificates to subscribers,Verified-Statute,High,Stamp duty on share certificates is State law – rate not modelled in V1.,Pending
+Obligation,OB-POST-005,Maintain the register of members (MGT-1),Verified-Statute,Medium,General professional review,Pending
+Obligation,OB-POST-006,Maintain register of directors and KMP,Verified-Statute,High,General professional review,Pending
+Obligation,OB-POST-007,Maintain register of significant beneficial owners and file BEN-2,Verified-Statute,Medium,The 10% SBO threshold is from the SBO Rules definition – listed in the review queue for confirmation of the current text.,Pending
+Obligation,OB-POST-008,Record minutes of Board and general meetings,Verified-Statute,High,General professional review,Pending
+Obligation,OB-POST-009,Display company name and particulars,Verified-Statute,High,General professional review,Pending
+Obligation,OB-POST-010,Hold securities in dematerialised form (Rule 9B),Verified-Secondary,Medium,Position of companies that were non-small on 31-03-2023 but became 'small' under the ₹10 cr/₹100 cr thresholds of 01-12-2025 needs professional confirmation.; PAS-6 half-yearly reconciliation applicability to private companies under Rule 9B to be confirmed.,Pending
+Obligation,OB-ANN-001,Hold the required number of Board meetings,Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-002,Hold the Annual General Meeting (AGM),Verified-Statute,High,"Private-company exemption for notice periods (ss.101-107, 109 apply unless the AOA provide otherwise) – confirm the AOA approach.",Pending
+Obligation,OB-ANN-003,Prepare and approve the Board's report,Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-004,Prepare and approve financial statements,Verified-Statute,High,Start-up cash-flow exemption depends on DPIIT recognition – confirm the current DPIIT notification reference (SRC-030).,Pending
+Obligation,OB-ANN-005,Statutory audit and auditor's report (incl. CARO 2020 applicability),Verified-Statute,High,IFC reporting exemption (TH-IFC-*) needs AND/OR confirmation – excluded from the engine until verified.,Pending
+Obligation,OB-ANN-006,File financial statements with the ROC (AOC-4),Verified-Statute,High,FY 2025-26 fee relaxation under GC 05/2026 (AM-007) – the statutory due date is unchanged.,Pending
+Obligation,OB-ANN-007,File the annual return (MGT-7 / MGT-7A),Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-008,Director KYC (DIR-3 KYC-Web),Verified-Secondary,Medium,Triennial cycle anchor and the 30-day change window need confirmation from the Gazette text of G.S.R. 943(E).,Pending
+Obligation,OB-ANN-009,Directors' disclosure of interest (MBP-1),Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-010,Directors' non-disqualification declaration (DIR-8),Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-011,Appoint the auditor at the first AGM for a 5-year term,Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-012,Return of deposits and exempted receipts (DPT-3),Verified-Statute,Medium,Whether a 'nil' DPT-3 is needed when there are no outstanding receipts is an interpretation point – review.,Pending
+Obligation,OB-ANN-013,Half-yearly return of MSME dues (MSME Form I),Verified-Secondary,Medium,Revised form (2024 Amendment Order) – notification number to confirm.,Pending
+Obligation,OB-ANN-014,Internal audit (when thresholds are crossed),Verified-Statute,High,General professional review,Pending
+Obligation,OB-ANN-015,CSR applicability check,Verified-Statute,High,Pending Amendment Bill (SRC-032) proposes changes to CSR thresholds – NOT in force; monitor.,Pending
+Obligation,OB-GOV-001,Maintain minimum directors and a resident director,Verified-Statute,Medium,Commencement date of the 'financial year' basis for s.149(3) to confirm.,Pending
+Obligation,OB-GOV-002,Appoint a whole-time company secretary (paid-up ≥ ₹10 cr),Verified-Statute,High,General professional review,Pending
+Obligation,OB-GOV-003,Comply with Secretarial Standards SS-1 and SS-2,Verified-Statute,Medium,Confirm the current version of SS-1/SS-2 and any later revision.,Pending
+Obligation,OB-GOV-004,Maintain register of contracts with related parties (MBP-4),Verified-Statute,Medium,Quantum under s.189(6) not modelled – review.,Pending
+Obligation,OB-GOV-005,"Maintain register of loans, guarantees and investments (MBP-2)",Verified-Statute,Medium,General professional review,Pending
+Obligation,OB-GOV-006,Keep books of account at the registered office,Verified-Statute,Medium,General professional review,Pending
+Obligation,OB-GOV-007,Use accounting software with an audit trail (edit log),Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-001,Appoint a director (incl. additional director) and file DIR-12,Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-002,Process a director's resignation,Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-003,Change registered office within the same city/town/village,Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-004,Change registered office to another city within the same ROC jurisdiction,Verified-Statute,Medium,General professional review,Pending
+Obligation,OB-EVT-005,Issue shares by private placement (s.42 / s.62(1)(c)),Verified-Statute,Medium,Foreign investors: FEMA/RBI reporting (FC-GPR) is outside the Companies Act and outside V1 scope.; 200-person cap per FY in Rule 14(2) – confirm current text.,Pending
+Obligation,OB-EVT-006,Rights issue to existing shareholders (s.62(1)(a)),Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-007,Employee stock options (ESOP) – grant and allotment,Verified-Statute,Medium,Tax (perquisite) treatment and valuation are outside the Companies Act scope.,Pending
+Obligation,OB-EVT-008,Issue share certificates after allotment,Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-009,Transfer of shares,Verified-Statute,Medium,Stamp duty on transfer is under the Indian Stamp Act – not modelled.; 60-day delivery window – confirm text after 2017 amendment.,Pending
+Obligation,OB-EVT-010,Increase authorised share capital (SH-7),Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-011,File special resolutions and specified resolutions (MGT-14),Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-012,Change of company name,Verified-Statute,Medium,General professional review,Pending
+Obligation,OB-EVT-013,Alter the Articles of Association,Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-014,Fill an auditor casual vacancy,Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-015,Auditor resignation statement (ADT-3),Verified-Statute,High,General professional review,Pending
+Obligation,OB-EVT-016,"Accepting money other than equity: deposits, director loans, start-up convertible notes",Verified-Statute,Medium,The convertible-note conversion window and amount must be confirmed from the current Rule 2(1)(c)(xvii) text.,Pending
+Obligation,OB-EVT-017,Related-party transactions – Board/member approval and disclosure,Verified-Statute,Low,Rule 15 monetary thresholds and private-company exemptions not yet verified – the engine returns REVIEW_REQUIRED.,Pending
+Obligation,OB-OOS-001,"Mergers, amalgamations and demergers",Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-002,"Winding up, liquidation and strike-off",Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-003,"Insolvency proceedings (IBC, 2016)",Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-004,Public issue of securities / conversion to public company,Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-005,Registration and management of charges (CHG-1),Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-006,"Buy-back, reduction of capital and complex restructuring",Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-007,Shifting registered office to another state / another ROC,Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-008,Foreign investment reporting (FEMA / RBI),Verified-Statute,High,General professional review,Pending
+Obligation,OB-OOS-009,Removal of auditor before end of term,Verified-Statute,High,General professional review,Pending
+Threshold,TH-SMALL-PUC v4,paid_up_capital,Verified-Secondary,,"Statutory ceiling in s.2(85) is ₹10 crore (as amended 2017), so the rule now sits at the ceiling.",Pending
+Threshold,TH-SMALL-TO v4,turnover_prev_fy,Verified-Secondary,,,Pending
+Threshold,TH-IFC-TO v1,turnover_latest_audited,Needs-Verification,,AND/OR structure of the two conditions must be confirmed from notification text.,Pending
+Threshold,TH-IFC-BORR v1,max_borrowings_curr_fy,Needs-Verification,,,Pending
+Threshold,TH-RES-DIR v1,days_in_india_fy,Needs-Verification,,Basis changed from 'previous calendar year' to 'financial year' by 2017 amendment; commencement date to confirm.,Pending
+Threshold,TH-STARTUP-CN v1,convertible_note_tranche,Needs-Verification,,Conversion window (10 years) and amendment dates to confirm.,Pending
+Deadline rule,DL-SH4-DELIVER v1,Deliver executed SH-4 to company within 60 days of execution,Needs-Verification,,,Pending
+Deadline rule,DL-KYC v2,DIR-3 KYC-Web by 30 June once every three financial years,Needs-Verification,,Cycle anchor (which FY counts as year one for each DIN) must be confirmed from the Gazette text before the engine computes a date.,Pending
+Deadline rule,DL-KYC-CHG v1,Update DIR-3 KYC-Web within 30 days of change in mobile/e-mail/address,Needs-Verification,,30-day window seen in one secondary source only.,Pending
+Deadline rule,DL-MSME1 v1,MSME Form I by 31 October (Apr–Sep) and 30 April (Oct–Mar),Verified-Secondary,,,Pending
+Deadline rule,DL-DEMAT v1,Securities in demat within 18 months of close of FY in which company ceases to be small,Verified-Secondary,,,Pending
+Penalty,PEN-4-5,s.4(5),Needs-Verification,,Name reserved on wrong/incorrect information may be cancelled; company liable to penalty up to ₹1 lakh; Tribunal may direct change of name / strike off / winding up.,Pending
+Penalty,PEN-42,s.42(10),Needs-Verification,,"Contravention of s.42: penalty up to the amount raised through the offer or ₹2 crore, whichever is lower; refund of monies within 30 days of order.",Pending
+Penalty,PEN-42-PAS3,s.42(11),Needs-Verification,,"Default in filing return of allotment: ₹1,000 per day of default, max ₹25,00,000.",Pending
+Penalty,PEN-64,s.64(2),Needs-Verification,,"₹500 per day of default; max ₹5,00,000 for company and ₹1,00,000 for officer.",Pending
+Penalty,PEN-88,s.88(5),Needs-Verification,,"Penalty for non-maintenance of registers: company ₹3,00,000; officer in default ₹50,000.",Pending
+Penalty,PEN-128,s.128(6),Needs-Verification,,"Imprisonment up to 1 year or fine ₹50,000 to ₹5,00,000, or both.",Pending
+Penalty,PEN-135,s.135(7),Needs-Verification,,"Company: twice the unspent amount or ₹1 crore, whichever less; officer: 1/10th of unspent amount or ₹2 lakh, whichever less.",Pending
+Penalty,PEN-140,s.140(3),Needs-Verification,,"₹50,000 or the auditor's remuneration, whichever is less; continuing failure ₹500 per day, max ₹2,00,000.",Pending
+Penalty,PEN-147,s.147(1),Needs-Verification,,Contravention of ss.139-146: company and officers in default liable – quantum to be confirmed from current text after 2020 amendment.,Pending
+Penalty,PEN-172,s.172,Needs-Verification,,"Default under Chapter XI (ss.149-172) where no specific penalty: ₹50,000 + ₹500 per day continuing; max ₹3,00,000 (company) / ₹1,00,000 (officer).",Pending
+Penalty,PEN-203,s.203(5),Needs-Verification,,"Company: ₹5,00,000. Director/KMP in default: ₹50,000 + ₹1,000 per day continuing, max ₹5,00,000.",Pending
+Penalty,PEN-405,s.405(4),Needs-Verification,,"Failure to furnish information under s.405 order: company ₹20,000 + ₹1,000 per day continuing, max ₹3,00,000; officer ₹25,000.",Pending
+Penalty,PEN-KYC,s.Rule 12A + Fees Rules,Needs-Verification,,"DIN marked 'Deactivated due to non-filing of DIR-3 KYC'; reactivation on filing with fee ₹5,000 (amount under the triennial regime to be confirmed).",Pending
+Penalty,PEN-DPT3,s.Rule 21 Deposit Rules,Needs-Verification,,Penalty for contravention of Deposit Rules – quantum to be confirmed.,Pending
+Penalty,PEN-FEES,s.s.403 + Fees Rules,Needs-Verification,,"Late filing attracts additional fees (per-day additional fee under the Registration Offices and Fees Rules, as amended) in addition to any penalty.",Pending
+Source,SRC-017,"Specified Companies (Furnishing of information about payment to micro and small enterprise suppliers) Order, 2019",Verified-Secondary,,Confirm Gazette text / URL,Pending
+Source,SRC-020,"Companies (Specification of Definitions Details) Amendment Rules, 2022 – small company ₹4 cr / ₹40 cr",Needs-Verification,,Thresholds are well established; the G.S.R. number must be confirmed from the Gazette.,Pending
+Source,SRC-021,"Companies (Specification of Definitions Details) Amendment Rules, 2025 – small company ₹10 cr / ₹100 cr",Verified-Secondary,,Confirm Gazette text / URL,Pending
+Source,SRC-022,"Companies (Appointment and Qualification of Directors) Amendment Rules, 2025 – triennial DIR-3 KYC",Verified-Secondary,,Confirm Gazette text / URL,Pending
+Source,SRC-023,"Companies (Prospectus and Allotment of Securities) Second Amendment Rules, 2023 – Rule 9B demat for private companies",Verified-Secondary,,Confirm Gazette text / URL,Pending
+Source,SRC-024,MCA General Circular No. 05/2026 – relaxation of additional fees for AOC-4 / MGT-7 / MGT-7A (FY 2025-26),Verified-Secondary,,Confirm Gazette text / URL,Pending
+Source,SRC-027,"Companies (Amendment) Act, 2020 – decriminalisation / penalty revisions",Needs-Verification,,Confirm Gazette text / URL,Pending
+Source,SRC-029,Secretarial Standards SS-1 (Board meetings) and SS-2 (General meetings),Needs-Verification,,Confirm Gazette text / URL,Pending
+Source,SRC-030,DPIIT start-up recognition notification,Needs-Verification,,Confirm Gazette text / URL,Pending
+Source,SRC-031,ICAI – Corporate Laws & Corporate Governance Committee publications,Verified-Secondary,,Confirm Gazette text / URL,Pending
+Source,SRC-032,"Corporate Laws (Amendment) Bill / Companies (Amendment) Bill, 2025 – pending in Parliament",Verified-Secondary,,Confirm Gazette text / URL,Pending

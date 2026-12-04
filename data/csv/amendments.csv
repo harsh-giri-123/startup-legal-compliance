@@ -1,0 +1,13 @@
+﻿Amendment ID,Title,Instrument,Dated,Effective,Change type,Affects,Obligations,Source,Research status
+AM-001,Small company thresholds raised to ₹10 cr paid-up / ₹100 cr turnover,G.S.R. 880(E),2025-12-01,2025-12-01,Threshold change,TH-SMALL-PUC; TH-SMALL-TO,OB-ANN-001; OB-ANN-003; OB-ANN-004; OB-ANN-007; OB-POST-010,SRC-021,Verified-Secondary
+AM-002,Small company thresholds ₹4 cr / ₹40 cr,G.S.R. 700(E) (number to confirm),2022-09-15,2022-09-15,Threshold change,TH-SMALL-PUC; TH-SMALL-TO,,SRC-020,Needs-Verification
+AM-003,Small company thresholds ₹2 cr / ₹20 cr,"Companies (Specification of Definitions Details) Amendment Rules, 2021",2021-02-01,2021-04-01,Threshold change,TH-SMALL-PUC; TH-SMALL-TO,,SRC-012,Verified-Statute
+AM-004,Director KYC moved from annual (30 Sep) to once every three FYs (30 June); unified DIR-3 KYC-Web,G.S.R. 943(E),2025-12-31,2026-03-31,Deadline & form change,DL-KYC; R-APD-12A,OB-ANN-008,SRC-022,Verified-Secondary
+AM-005,Rule 9B – mandatory demat for non-small private companies,G.S.R. 802(E),2023-10-27,2023-10-27,New obligation,R-PAS-9B; DL-DEMAT,OB-POST-010,SRC-023,Verified-Secondary
+AM-006,Rule 9B transition deadline extended to 30-06-2025,MCA notification (G.S.R. no. to confirm),2025-02-12,2025-02-12,Deadline extension,DL-DEMAT,OB-POST-010,SRC-023,Verified-Secondary
+AM-007,"FY 2025-26: AOC-4 without additional fees till 31-12-2026, MGT-7/7A till 31-01-2027",General Circular 05/2026,2026-10-24,2026-10-24,Fee relaxation (statutory date unchanged),DL-AOC4; DL-MGT7,OB-ANN-006; OB-ANN-007,SRC-024,Verified-Secondary
+AM-008,s.10A commencement-of-business declaration introduced,"Companies (Amendment) Ordinance, 2018",2018-11-02,2018-11-02,New obligation,DL-INC20A,OB-POST-003,SRC-026,Verified-Statute
+AM-009,Audit trail (edit log) in accounting software mandatory,G.S.R. 206(E) / 235(E),2021-03-24,2023-04-01,New obligation,R-ACC-3,OB-GOV-007,SRC-025,Verified-Statute
+AM-010,MGT-7A abridged annual return for small companies and OPCs,"Companies (Management and Administration) Amendment Rules, 2021",2021-03-05,2021-04-01,Form change,R-MA-11,OB-ANN-007,SRC-003,Needs-Verification
+AM-011,Penalty decriminalisation and revisions (various sections),"Companies (Amendment) Act, 2020",2020-09-28,2020-12-21,Penalty change,PEN-92; PEN-137; PEN-173; PEN-147,,SRC-027,Needs-Verification
+AM-012,"PENDING – Companies/Corporate Laws (Amendment) Bill (CSR thresholds, small-company audit exemption, etc.)",Bill – not enacted,,,Monitoring only – NOT law,TH-CSR-NW; TH-CSR-TO; TH-CSR-NP,OB-ANN-015,SRC-032,Verified-Secondary
