@@ -136,6 +136,17 @@ tr.det td{background:var(--surf2);padding:16px}
 .chk input{width:18px;height:18px;accent-color:var(--or)}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:8px 12px;margin:0}
 legend{font-size:13px;color:var(--mute);padding:0 4px}
+.banner.demo{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 8px 8px 16px}
+#demoflag:empty{display:none}#demoflag .pill{text-decoration:none;justify-self:start}
+.chip.ref{font-size:13px;min-height:30px;padding:4px 10px;text-align:left}
+.btn[disabled]{opacity:.45;cursor:not-allowed}.sec details h3{margin:18px 0 6px}
+.agenda{margin:4px 0 0;padding-left:20px}.agenda li{margin:3px 0}
+.legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:-6px}.legend>span{display:inline-flex;align-items:center;gap:6px}.dot.later{background:var(--mute)}
+.own{display:flex;height:14px;border-radius:999px;overflow:hidden;background:var(--surf2);margin:8px 0}.own i,.ownl i{display:block}
+.ownl{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;margin-bottom:12px}.ownl span{display:inline-flex;align-items:center;gap:6px}.ownl i{width:10px;height:10px;border-radius:3px}
+.s0{background:var(--btn)}.s1{background:var(--or)}.s2{background:var(--grn)}.s3{background:var(--mute)}
+#toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:var(--btn);color:var(--btnink);padding:12px 16px;border-radius:12px;font-size:14px;box-shadow:0 8px 24px rgb(0 0 0/.2);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:50}
+#toast.show{opacity:1;transform:none}#toast.ok{border-left:4px solid var(--grn)}#toast.err{background:var(--red);color:#fff}
 @media(max-width:980px) and (min-width:901px),(max-width:600px){.sum,.grid3{grid-template-columns:minmax(0,1fr)}.stat b{font-size:28px}}
 @media(max-width:900px){
  .app{grid-template-columns:minmax(0,1fr)}
@@ -153,7 +164,7 @@ legend{font-size:13px;color:var(--mute);padding:0 4px}
 <div class="app">
  <aside class="side">
   <div class="brand"><i><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg></i>Legally on Track</div>
-  <div class="co"><label for="cosel">Company</label><select id="cosel" aria-label="Company"></select></div>
+  <div class="co"><label for="cosel">Company</label><select id="cosel" aria-label="Company"></select><span id="demoflag"></span></div>
   <nav id="nav" aria-label="Main"></nav>
   <div class="adm">
    <label class="sw"><input type="checkbox" id="admin"> Advanced workspace</label>
@@ -163,7 +174,9 @@ legend{font-size:13px;color:var(--mute);padding:0 4px}
  <main id="main"><div class="wrap"><p class="mute">Loading your compliance data…</p></div></main>
 </div>
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
 <script src="copy.js"></script>
+<script src="seed.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

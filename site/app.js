@@ -18,9 +18,13 @@ let KB = null;
 
 /* ---------------- storage (this browser only) ---------------- */
 const KEY = 'lot.v1';
-let S = { companies: [], current: null, done: {}, admin: false };
+let S = { companies: [], directors: [], shareholders: [], meetings: [], documents: [], current: null, done: {}, admin: false };
+let SEED = null;   // sample-data seed service (seed.js), created at boot
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.companies) S = v; } catch (e) {} };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+/* Transactional commit for the seed service: serialise and write the whole staged state in one call.
+   If the write throws (quota, private mode) the in-memory state is not replaced, so nothing changes. */
+const commit = next => { localStorage.setItem(KEY, JSON.stringify(next)); S = next; };
 
 /* ---------------- applicability engine (port of src/engine/applicability.py – unchanged) ---------------- */
 class Unknown extends Error {}
@@ -80,17 +84,7 @@ function compute(id, anchors){
  return out;
 }
 
-/* ---------------- sample companies ---------------- */
-const SAMPLES = [
- {id:'s-nimbus', sample:true, name:'Nimbus Robotics Pvt Ltd', type:'pvt', inc:'2026-06-15', roInSpice:true, directors:2, resident:true,
-  corpShareholder:false, subsidiary:false, holding:false, puc:100000, turnoverPrev:0, revenueCurr:1200000, reserves:0, bankLoans:0, netProfit:0, netWorth:0,
-  dpiit:true, books:true, mseDues:false, otherMoney:false, events:[],
-  done:{'OB-INC-001|once':'2026-05-20','OB-INC-002|once':'2026-05-18','OB-INC-003|once':'2026-06-10','OB-INC-004|once':'2026-06-10','OB-INC-005|once':'2026-06-10','OB-INC-006|once':'2026-06-10','OB-INC-007|once':'2026-06-15','OB-POST-001|2026-07-15':'2026-07-08','OB-POST-002|2026-07-15':'2026-07-08','OB-POST-004|2026-08-15':'2026-08-02'}},
- {id:'s-ledgerly', sample:true, name:'Ledgerly Fintech Pvt Ltd', type:'pvt', inc:'2021-08-02', roInSpice:true, directors:4, resident:true,
-  corpShareholder:true, subsidiary:false, holding:false, parentPublic:false, puc:120000000, turnoverPrev:1500000000, revenueCurr:1800000000, reserves:800000000, bankLoans:400000000, netProfit:30000000, netWorth:900000000,
-  dpiit:true, books:true, mseDues:true, otherMoney:false, events:['ALLOTMENT_PRIVATE_PLACEMENT'], lastBoardMeeting:'2026-09-20', firstAgmDone:true,
-  done:{'OB-ANN-002|2025-26':'2026-09-25','OB-ANN-003|2025-26':'2026-09-01','OB-ANN-004|2025-26':'2026-08-20','OB-ANN-005|2025-26':'2026-09-01','OB-ANN-012|2026-06-30':'2026-06-25','OB-ANN-013|2026-04-30':'2026-04-28'}}
-];
+/* Sample data now comes from the seed service in seed.js (Settings → Sample Data Management). */
 
 /* company answers → engine facts (never guesses: unanswered stays undefined → professional review) */
 function facts(c){
@@ -235,10 +229,10 @@ const ICON = {home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', 
  book:'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13', scale:'M12 3v18M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0zM8 21h8',
  alert:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5M12 16h.01', clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', db:'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
  tree:'M12 3v6M6 15v-3h12v3M4 15h4v6H4zM16 15h4v6h-4zM10 3h4v4h-4z', shield:'M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z', link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
- plus:'M12 5v14M5 12h14', box:'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7'};
+ plus:'M12 5v14M5 12h14', gavel:'M14 4l6 6M11 7l6 6M12.5 5.5l-6 6 3 3 6-6M8 13l-5 5 2 2 5-5M13 21h8', folder:'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z', box:'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7'};
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 function dueText(a){
- if (a.status === 'done') return `Done ${fmtS(a.done)}`;
+ if (a.status === 'done') return `${CUR()?.sample ? 'Simulated · done' : 'Done'} ${fmtS(a.done)}`;
  if (a.kind === 'dated'){ const n = days(a.due); const pre = a.beforeAgm ? 'Before AGM · ' : a.calc?.afterAgm ? 'By ' : '';
   return n < 0 ? (a.status === 'confirm' ? `Confirm done · was due ${fmtS(a.due)}` : `Overdue · ${fmtS(a.due)}`) : n === 0 ? 'Due today' : n <= 14 ? `${pre}${fmtS(a.due)} · ${n} day${n === 1 ? '' : 's'}` : `${pre}${fmtS(a.due)}`; }
  return {event:'When it happens', step:'Next step', review:'Ask a professional', ongoing:'Ongoing', after:'After incorporation', oos:'Professional help', na:'Not required'}[a.kind] || '';
@@ -253,7 +247,7 @@ const V = {};
 
 V.home = () => {
  const c = CUR();
- if (!c) return `<h1>Your Company, Legally on Track</h1><p class="lede">Understand your company's legal responsibilities and stay on top of important deadlines.</p><div class="card"><h2>Let's set up your company</h2><p class="mute">Answer a few simple questions. It takes about three minutes.</p><a class="btn pri" href="#setup">Get started</a></div>`;
+ if (!c) return `<h1>Your Company, Legally on Track</h1><p class="lede">Understand your company's legal responsibilities and stay on top of important deadlines.</p><div class="card"><h2>Let's set up your company</h2><p class="mute">Answer a few simple questions. It takes about three minutes.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn pri" href="#setup">Get started</a><a class="btn" href="#settings">Explore with sample data</a></div></div>`;
  const {acts, small, doneList} = A;
  const attn = acts.filter(a => ATTN.includes(a.status)).sort((x, y) => rank(x) - rank(y) || (x.due || 0) - (y.due || 0));
  const up30 = acts.filter(a => a.kind === 'dated' && !a.done && days(a.due) >= 0 && days(a.due) <= 30);
@@ -263,8 +257,7 @@ V.home = () => {
  const gs = [['Due soon', take(soon)], ['Due this month', take(month)], ['Coming later', take(later)]].filter(g => g[1].length);
  const next = dated[0];
  return `<h1>Your Company, Legally on Track</h1><p class="lede">Understand your company's legal responsibilities and stay on top of important deadlines.</p>
- ${c.sample ? `<div class="banner">You're viewing a sample company. <a href="#setup">Set up your own company</a> to see your real obligations.</div>` : ''}
- <div class="card profile"><div class="kv"><span>Company</span><b>${esc(c.name)}</b></div><div class="kv"><span>Type</span><b>${esc(TYPE[c.type])}</b></div>
+  <div class="card profile"><div class="kv"><span>Company</span><b>${esc(c.name)}</b></div><div class="kv"><span>Type</span><b>${esc(TYPE[c.type])}</b></div>
   <div class="kv"><span>Incorporated</span><b>${c.inc ? esc(fmtS(pd(c.inc))) : 'Not yet'}</b></div><div class="kv"><span>Size category</span><b>${small == null ? 'Need more details' : small ? 'Small company' : 'Not a small company'}</b></div>
   <div class="kv"><span>Next deadline</span><b>${next ? esc(fmtS(next.due)) : 'None scheduled'}</b>${next ? `<span>${esc(next.title)}</span>` : ''}</div>
   <a class="btn sm" href="#company" style="margin-left:auto">View profile</a></div>
@@ -301,6 +294,7 @@ V.deadlines = () => {
  const later = dated.filter(a => days(a.due) > 30); const byM = {};
  later.forEach(a => (byM[a.due.toLocaleDateString('en-IN', {month:'long', year:'numeric'})] ||= []).push(a));
  return `<h1>Upcoming deadlines</h1><p class="lede">Every dated activity, in order. Dates are worked out from your incorporation date and financial year.</p>
+ <p class="sm mute legend"><span><span class="dot over"></span> High priority: overdue</span><span><span class="dot soon"></span> Medium: due within 30 days</span><span><span class="dot later"></span> Planned: later</span><span><span class="dot done"></span> Completed</span></p>
  ${over.length ? `<section class="sec card"><h2>Overdue</h2>${listOf(over)}</section>` : ''}
  ${past.length ? `<section class="sec card"><h2>Earlier steps to confirm</h2><p class="sm mute">These were due before the current financial year. Most established companies have already done them. Mark each as done, or ask a professional if it was missed.</p>${listOf(past)}</section>` : ''}
  <section class="sec card"><h2>Due soon</h2><p class="sm mute">Within 14 days</p>${listOf(soon, 'Nothing due in the next 14 days.')}</section>
@@ -310,7 +304,7 @@ V.deadlines = () => {
 };
 V.completed = () => {
  const l = A.doneList;
- return `<h1>Completed activities</h1><p class="lede">What you've already taken care of.</p><section class="card">${l.length ? `<ul class="list">${l.map(d => `<li class="row"><span class="dot done"></span><div><div class="t">${esc(d.title)}</div><div class="s">${esc(/^\d{4}-\d{2}-\d{2}$/.test(d.cycle) ? 'Deadline ' + fmtS(pd(d.cycle)) : /^\d{4}-\d{2}$/.test(d.cycle) ? 'FY ' + d.cycle : d.cycle === 'first' ? 'First financial year' : 'One-time')}</div></div><span class="due">Done ${esc(fmtS(d.done))}</span><button class="btn sm ghost" data-undo="${esc(d.key)}">Undo</button></li>`).join('')}</ul>` : '<p class="empty">Nothing marked as done yet. Open any activity and choose "Mark as done".</p>'}</section>`;
+ return `<h1>Completed activities</h1><p class="lede">What you've already taken care of.</p>${CUR().sample ? '<p class="sm mute">Demo company: these completions are simulated. No filing was made.</p>' : ''}<section class="card">${l.length ? `<ul class="list">${l.map(d => `<li class="row"><span class="dot done"></span><div><div class="t">${esc(d.title)}</div><div class="s">${esc(/^\d{4}-\d{2}-\d{2}$/.test(d.cycle) ? 'Deadline ' + fmtS(pd(d.cycle)) : /^\d{4}-\d{2}$/.test(d.cycle) ? 'FY ' + d.cycle : d.cycle === 'first' ? 'First financial year' : 'One-time')}</div></div><span class="due">${CUR().sample ? 'Simulated · done' : 'Done'} ${esc(fmtS(d.done))}</span><button class="btn sm ghost" data-undo="${esc(d.key)}">Undo</button></li>`).join('')}</ul>` : '<p class="empty">Nothing marked as done yet. Open any activity and choose "Mark as done".</p>'}</section>`;
 };
 V.company = () => {
  const c = CUR(), {small, f} = A;
@@ -323,7 +317,8 @@ V.company = () => {
  <div class="card"><div class="sech"><h2>${esc(c.name)}</h2><a class="btn" href="#setup">Edit answers</a></div>
  <div class="grid3">${item('Type', TYPE[c.type])}${item('Incorporated', c.inc ? fmt(pd(c.inc)) : 'Not yet')}${item('Financial year ends', '31 March')}
  ${item('Paid-up capital', inr(c.puc))}${item('Turnover, last year', inr(c.turnoverPrev))}${item('Revenue, this year', inr(c.revenueCurr))}
- ${item('Highest bank loans', inr(c.bankLoans))}${item('DPIIT-recognised start-up', yn(c.dpiit))}${item('Books kept in software', yn(c.books))}</div></div>
+ ${item('Highest bank loans', inr(c.bankLoans))}${item('DPIIT-recognised start-up', yn(c.dpiit))}${item('Books kept in software', yn(c.books))}
+ ${c.cin ? item('CIN', c.cin) : ''}${c.industry ? item('Industry', c.industry) : ''}${c.office ? item('Registered office', c.office) : ''}${c.employees != null ? item('Employees', String(c.employees)) : ''}${c.shareholdersCount != null ? item('Shareholders', String(c.shareholdersCount)) : ''}</div>${c.sample ? `<p class="sm mute" style="margin:12px 0 0">${esc(SEED.NOTE)}</p>` : ''}</div>
  <div class="card sec"><h2>${small == null ? 'Size category needs more details' : small ? 'You are a small company' : 'You are not a small company'}</h2><p class="mute">${esc(why)}</p>
  <p>${small ? 'Small companies get lighter rules: fewer board meetings, a shorter annual return and a shorter directors\' report.' : small === false ? 'Your company follows the standard rules for board meetings, annual returns and share records.' : 'Add your paid-up capital and last year\'s turnover to find out.'}</p></div>
  ${c.inc ? `<p class="note">Annual filings are tracked from your ${firstAgmDone(c) ? `current financial year (FY ${esc(fyLabel(latestMar31(TODAY)))})` : 'first financial year'}. Earlier years are assumed to be filed.</p>` : ''}`;
@@ -340,6 +335,10 @@ V.people = () => {
  <section class="card"><h2>Shareholders</h2><p class="mute">${c.corpShareholder ? 'Includes a company or fund as a shareholder.' : c.corpShareholder === false ? 'Founders and individual investors only.' : 'Shareholder mix not provided.'}</p><ul class="list">
   ${ok(c.subsidiary === undefined ? null : !c.subsidiary, 'Not owned by another company', 'Owned by another company (subsidiary)')}
   ${ok(c.type === 'other' ? false : true, 'Private company limits apply (up to 200 shareholders)', 'Entity type outside current scope')}</ul></section></div>
+ ${(() => { const ds = mine('directors'), sh = mine('shareholders'); if (!ds.length && !sh.length) return ''; const tot = sh.reduce((n, s) => n + s.shares, 0);
+  return `<section class="sec card"><h2>Directors</h2><div class="scroll">${registerTable('directors')}</div></section>
+  <section class="sec card"><h2>Shareholders and ownership</h2><div class="own" role="img" aria-label="Ownership split">${sh.map((s, i) => `<i style="width:${100 * s.shares / tot}%" class="s${i % 4}" title="${esc(s.name)}"></i>`).join('')}</div>
+  <div class="ownl">${sh.map((s, i) => `<span><i class="s${i % 4}"></i>${esc(s.name)} · ${(100 * s.shares / tot).toFixed(0)}%</span>`).join('')}</div><div class="scroll">${registerTable('members')}</div>${simNote()}</section>`; })()}
  <section class="sec card"><h2>What directors and shareholders need to do</h2>${listOf(rel.sort((x, y) => rank(x) - rank(y)), 'Nothing here yet.')}</section>`;
 };
 V.documents = () => {
@@ -352,6 +351,80 @@ V.documents = () => {
  <section class="card"><h2>Needed soon</h2>${urgent.length ? `<ul class="list">${urgent.map(li).join('')}</ul>` : '<p class="empty">No documents needed for urgent items.</p>'}</section>
  <section class="sec card"><details><summary><h2 style="display:inline">Everything else</h2> <span class="pill">${rest.length}</span></summary><ul class="list">${rest.map(li).join('')}</ul></details></section>`;
 };
+/* ---------------- company records: meetings, documents (sample data or, later, user-created) ---------------- */
+const mine = k => (S[k] || []).filter(r => r.companyId === S.current);
+const dirName = id => (S.directors.find(d => d.id === id) || {}).name || 'Unknown director';
+const obLinks = ids => (ids || []).map(id => { const o = KB.obligations.find(x => x.obligation_id === id); if (!o) return '';
+ return `<button class="chip ref" data-ob="${esc(id)}" title="Open the legal obligation">${esc(o.sections.slice(0, 2).map(x => 's.' + x).join(', ') || o.rules[0] || '')} · ${esc((FOUNDER_COPY[id] || [o.obligation_name])[0])}</button>`; }).join('');
+const simNote = () => CUR()?.sample ? `<p class="sm mute">${esc(SEED.NOTE)}</p>` : '';
+V.governance = () => {
+ const ms = mine('meetings').sort((a, b) => b.date.localeCompare(a.date));
+ const up = ms.filter(m => m.status !== 'Held').reverse(), held = ms.filter(m => m.status === 'Held');
+ const card = m => `<section class="sec card"><details ${m.status !== 'Held' ? 'open' : ''}><summary><span class="pill ${m.status === 'Held' ? 'gr' : 'or'}">${esc(m.status)}</span> <h2 style="display:inline">${esc(m.title)}</h2> <span class="mute">· ${esc(fmt(pd(m.date)))}</span></summary>
+  <div class="grid3" style="margin-top:12px"><div class="kv"><span>Type</span><b>${esc(m.type)}</b></div><div class="kv"><span>Chair</span><b>${esc(dirName(m.chair))}</b></div><div class="kv"><span>Attended</span><b>${esc(m.attendees.map(dirName).join(', '))}</b></div>
+  <div class="kv"><span>Venue</span><b>${esc(m.venue)}</b></div><div class="kv"><span>Minutes signed</span><b>${m.minutesSigned ? esc(fmtS(pd(m.minutesSigned))) : 'Not yet'}</b></div></div>
+  <h3>Agenda</h3><ol class="agenda">${m.agenda.map(a => `<li>${esc(a)}</li>`).join('')}</ol>
+  ${m.resolutions.length ? `<h3>Resolutions</h3><ul class="list">${m.resolutions.map(r => `<li class="row" style="grid-template-columns:7.5em minmax(0,1fr)"><b>${esc(r.no)}</b><div><div>${esc(r.text)}</div>${r.obligationIds.length ? `<div class="chips" style="margin-top:6px">${obLinks(r.obligationIds)}</div>` : ''}</div></li>`).join('')}</ul>` : ''}
+  ${m.minutes ? `<h3>Minutes</h3><p>${esc(m.minutes)}</p>` : '<p class="mute">Minutes are written after the meeting, within 30 days.</p>'}
+  <h3>Legal basis</h3><div class="chips">${obLinks(m.obligationIds)}</div></details></section>`;
+ return `<h1>Meetings &amp; resolutions</h1><p class="lede">Board meetings, what was decided and the minutes that record it.</p>
+ ${ms.length ? simNote() + (up.length ? `<h2 class="sec">Coming up</h2>${up.map(card).join('')}` : '') + `<h2 class="sec">Held</h2>${held.map(card).join('') || '<p class="empty">No meetings held yet.</p>'}`
+  : `<div class="card"><h2>No meetings recorded yet</h2><p class="mute">Recording your own board meetings is coming in the next phase. To see how it will work, <a href="#settings">load the sample data</a>. Meanwhile, <a href="#obligations">My obligations</a> shows when meetings are due.</p></div>`}`;
+};
+const CATS = ['Incorporation documents', 'Board meeting records', 'Auditor appointment records', 'Statutory registers'];
+V.records = () => {
+ const ds = mine('documents');
+ return `<h1>Company documents</h1><p class="lede">Your company's key records, each linked to the legal requirement behind it.</p>
+ ${ds.length ? simNote() + CATS.map(cat => { const l = ds.filter(d => d.category === cat).sort((a, b) => a.date.localeCompare(b.date)); return l.length ? `<section class="sec card"><h2>${esc(cat)}</h2><ul class="list">${l.map(d => `<li class="row"><span class="dot done"></span><div><div class="t">${esc(d.title)}</div><div class="chips" style="margin-top:6px">${obLinks(d.obligationIds)}</div></div><span class="due">${esc(fmtS(pd(d.date)))}</span><button class="btn sm" data-doc="${esc(d.id)}">Open</button></li>`).join('')}</ul></section>` : ''; }).join('')
+  : `<div class="card"><h2>No documents stored yet</h2><p class="mute">Document storage is coming in the next phase. <a href="#documents">Required documents</a> lists what each activity needs, and you can <a href="#settings">load the sample data</a> to preview this page.</p></div>`}`;
+};
+function registerTable(kind){
+ if (kind === 'members'){ const sh = mine('shareholders'), tot = sh.reduce((n, s) => n + s.shares, 0);
+  return `<table><thead><tr><th>Folio</th><th>Member</th><th>Class</th><th>Shares</th><th>Holding</th><th>Certificate</th><th>Member since</th></tr></thead><tbody>${sh.map(s => `<tr><td>${esc(s.folio)}</td><td>${esc(s.name)}</td><td>${esc(s.shareClass)} (₹${s.faceValue})</td><td>${s.shares.toLocaleString('en-IN')}</td><td>${(100 * s.shares / tot).toFixed(0)}%</td><td>${esc(s.certificate)}</td><td>${esc(fmtS(pd(s.since)))}</td></tr>`).join('')}</tbody></table>`; }
+ return `<table><thead><tr><th>Name</th><th>DIN</th><th>Designation</th><th>Appointed</th><th>Shares held</th></tr></thead><tbody>${mine('directors').map(d => `<tr><td>${esc(d.name)}</td><td>${esc(d.din)}</td><td>${esc(d.designation)}</td><td>${esc(fmtS(pd(d.appointed)))}</td><td>${(mine('shareholders').find(s => s.directorId === d.id)?.shares || 0).toLocaleString('en-IN')}</td></tr>`).join('')}</tbody></table>`;
+}
+function openDoc(id){
+ const d = S.documents.find(x => x.id === id); if (!d) return;
+ const m = d.meetingId && S.meetings.find(x => x.id === d.meetingId);
+ const res = d.resolution && m?.resolutions.find(r => r.no === d.resolution);
+ const body = d.register ? registerTable(d.register) : res ? `<p><b>${esc(res.no)}</b> (passed at the ${esc(m.title.toLowerCase())}, ${esc(fmt(pd(m.date)))})</p><p>${esc(res.text)}</p>`
+  : m && !d.body ? (m.minutes ? `<p>${esc(m.minutes)}</p><h3>Resolutions</h3><ul>${m.resolutions.map(r => `<li><b>${esc(r.no)}</b> ${esc(r.text)}</li>`).join('')}</ul>` : `<ol class="agenda">${m.agenda.map(a => `<li>${esc(a)}</li>`).join('')}</ol>`)
+  : `<p>${esc(d.body || '')}</p>`;
+ $('#dlg').innerHTML = `<div class="dh"><div><span class="pill">${esc(d.category)}</span><h2 id="dlgt" style="margin-top:8px">${esc(d.title)}</h2><p class="mute" style="margin:0">${esc(fmt(pd(d.date)))}${m ? ` · <a href="#governance" data-close>${esc(m.title)}</a>` : ''}</p></div><button class="btn sm ghost" data-close>Close</button></div>
+ <div class="db">${d.sample ? `<div class="flag">${esc(SEED.NOTE)}</div>` : ''}<div class="scroll">${body}</div>
+ <h3>Why this record exists</h3><div class="chips">${obLinks(d.obligationIds)}</div></div>`;
+ $('#dlg').showModal();
+}
+
+/* ---------------- settings ---------------- */
+V.settings = () => {
+ const st = SEED.status(), c = st.counts;
+ return `<h1>Settings</h1><p class="lede">Workspace options.</p>
+ <section class="card"><div class="sech"><h2>Sample Data Management</h2>${st.loaded ? '<span class="pill or">Loaded</span>' : '<span class="pill">Not loaded</span>'}</div>
+  <p class="mute">Populate your workspace with realistic sample company information, compliance activities and documents to explore the application.</p>
+  ${st.loaded ? `<p class="sm">Nexora Technologies Private Limited (fictional) was loaded ${esc(fmt(new Date(st.meta?.loadedAt || Date.now())))}: ${c.directors} directors, ${c.shareholders} shareholders, ${c.meetings} meetings, ${c.documents} documents and ${c.completions} simulated completions. Deadlines and applicability come from the same legal rules as your own companies.</p>`
+   : `<p class="sm">Adds one fictional company, Nexora Technologies Private Limited (incorporated 15 June 2026, Bengaluru), with directors, shareholders, board meetings, documents and simulated completions. Your own companies are not changed.</p>`}
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri" data-sample="load" ${st.loaded ? 'disabled title="Sample data is already loaded"' : ''}>Load Sample Data</button><button class="btn" data-sample="remove" ${st.loaded || st.partial ? '' : 'disabled title="No sample data to remove"'}>Remove Sample Data</button></div>
+  <p class="sm mute" style="margin-top:12px">Sample records are tagged as sample data and kept apart from your own records. Removing them deletes only those records. All names and identifiers are fictional, and no MCA filing confirmations are created.</p></section>
+ <p class="note">Your data is stored in this browser only.</p>`;
+};
+function confirmSample(kind){
+ const load = kind === 'load';
+ $('#dlg').innerHTML = `<div class="dh"><div><h2 id="dlgt">${load ? 'Load sample data?' : 'Remove sample data?'}</h2></div><button class="btn sm ghost" data-close>Close</button></div>
+ <div class="db"><p>${load ? 'This adds a fictional company, Nexora Technologies Private Limited, with directors, shareholders, meetings, documents and simulated compliance progress. Your own companies and progress are not changed. If sample data is already loaded, nothing is added.'
+  : 'This deletes only the fictional sample records: the Nexora company, its directors, shareholders, meetings, documents and simulated progress. Your own companies and progress are kept.'}</p>
+ <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button class="btn ghost" data-close>Cancel</button><button class="btn pri" data-sample-go="${load ? 'load' : 'remove'}">${load ? 'Load Sample Data' : 'Remove Sample Data'}</button></div></div>`;
+ $('#dlg').showModal();
+}
+function runSample(kind){
+ const res = kind === 'load' ? SEED.load() : SEED.remove();
+ $('#dlg').close();
+ toast(res.message, res.ok ? (res.changed ? 'ok' : '') : 'err');
+ if (res.ok && res.changed && kind === 'load') location.hash = 'home';
+ render();
+}
+let toastT;
+function toast(msg, kind){ const t = $('#toast'); t.textContent = msg; t.className = 'show ' + (kind || ''); clearTimeout(toastT); toastT = setTimeout(() => t.className = '', 4500); }
 V.templates = () => `<h1>Templates</h1><p class="lede">Ready-to-use drafts for board resolutions, notices and registers.</p>
  <div class="card"><h2>Coming in the next phase</h2><p class="mute">Phase 1 built and verified the legal rules. Templates will be drafted on top of these and reviewed by a Company Secretary before release. Until then, use <a href="#documents">Required documents</a> to see what each activity needs.</p></div>`;
 V.learn = () => `<h1>Understand company law</h1><p class="lede">The handful of ideas that make everything else make sense.</p>
@@ -373,7 +446,7 @@ function openDetail(a){
  const calcText = calc?.status === 'COMPUTED' ? `${calc.rule.display_text}. Calculation: ${calc.anchor.replaceAll('_',' ')} ${fmtS(calc.trigger)} + ${calc.rule.offset ? Object.entries(calc.rule.offset).map(([k, v]) => `${v} ${k}`).join(' ') : ''} = ${fmtS(calc.due)}${calc.capped_by ? ` (capped: ${calc.capped_by})` : ''}. Rule ${calc.rule_id} v${calc.rule.version}, valid from ${calc.rule.valid_from}.`
   : o.deadline_rule_ids.map(id => (DL[id] || []).map(d => `${d.display_text} [${id} v${d.version}, ${d.verification_status}]`).join('; ')).join(' · ') || o.deadline;
  const relax = calc?.relaxations?.length ? calc.relaxations.map(r => `<div class="flag">${esc(r.title)} (${esc(r.instrument)}). The statutory date above does not change.</div>`).join('') : '';
- const st = {done:['gr','Done'], over:['red','Overdue'], soon:['or','Due soon'], month:['or','Due this month'], later:['','Scheduled'], event:['or','When it happens'], step:['or','Next step'], review:['or','Ask a professional'], ongoing:['','Ongoing'], oos:['red','Outside current scope'], after:['','After incorporation'], na:['','Not required for you']}[a.status] || ['', ''];
+ const st = {done:['gr', CUR()?.sample ? 'Done (simulated)' : 'Done'], over:['red','Overdue'], soon:['or','Due soon'], month:['or','Due this month'], later:['','Scheduled'], event:['or','When it happens'], step:['or','Next step'], review:['or','Ask a professional'], ongoing:['','Ongoing'], oos:['red','Outside current scope'], after:['','After incorporation'], na:['','Not required for you']}[a.status] || ['', ''];
  const canDone = a.key && !['na','oos','ongoing','after'].includes(a.kind) && CUR() && !a.preview;
  const tree = o.decision_tree.map(n => 'else' in n ? `ELSE → ${n.else}${n.variant ? '  [' + n.variant + ']' : ''}` : `IF ${exprT(n.if)}\n   THEN ${n.then}${(n.variant || n.reason) ? '  [' + (n.variant || n.reason) + ']' : ''}`).join('\n');
  $('#dlg').innerHTML = `<div class="dh"><div><span class="pill ${st[0]}">${esc(st[1])}</span><h2 id="dlgt" style="margin-top:8px">${esc(a.title)}</h2>${a.kind === 'dated' && a.due ? `<p class="mute" style="margin:0">${a.done ? 'Was due' : 'Due'} ${esc(fmt(a.due))}${a.cycle ? ` · ${esc(a.cycle)}` : ''}${a.calc?.afterAgm ? ' · if your AGM is on its last permissible date' : ''}</p>` : ''}</div><button class="btn sm ghost" data-close aria-label="Close">Close</button></div>
@@ -554,29 +627,32 @@ python3 -m unittest discover -s tests</pre><p class="sm mute">Founder copy: <cod
 /* ---------------- navigation & routing ---------------- */
 const NAV = [
  ['', [['home','Home','home']]],
- ['My company', [['company','Company profile','building'], ['people','Directors & shareholders','users']]],
+ ['My company', [['company','Company profile','building'], ['people','Directors & shareholders','users'], ['governance','Meetings & resolutions','gavel']]],
  ['Compliance', [['obligations','My obligations','list'], ['deadlines','Upcoming deadlines','cal'], ['completed','Completed activities','check']]],
- ['Documents', [['documents','Required documents','file'], ['templates','Templates','tmpl']]],
- ['Legal library', [['learn','Understand company law','book'], ['requirements','Legal requirements','scale']]]
+ ['Documents', [['records','Company documents','folder'], ['documents','Required documents','file'], ['templates','Templates','tmpl']]],
+ ['Legal library', [['learn','Understand company law','book'], ['requirements','Legal requirements','scale']]],
+ ['Workspace', [['settings','Settings','gear']]]
 ];
 const NAV_ADMIN = ['Advanced', [['admin-register','Obligation register','db'], ['admin-rules','Applicability rules','tree'], ['admin-deadlines','Deadline rules','clock'], ['admin-validation','Validation','shield'], ['admin-sources','Sources & amendments','link'], ['admin-scope','Legal scope','box'], ['admin-files','Research deliverables','file']]];
-const NEEDS_CO = ['company','people','obligations','deadlines','completed','documents'];
+const NEEDS_CO = ['company','people','governance','records','obligations','deadlines','completed','documents'];
 function drawNav(r){
  const attn = A ? A.acts.filter(a => ATTN.includes(a.status)).length : 0;
  $('#nav').innerHTML = [...NAV, ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${id === 'obligations' && attn ? `<span class="n">${attn}</span>` : ''}</a>`).join('')).join('');
- $('#cosel').innerHTML = S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + '<option value="__new">+ Add a company</option>';
+ $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + '<option value="__new">+ Add a company</option>';
  $('#admin').checked = !!S.admin;
+ const st = SEED?.status(); $('#demoflag').innerHTML = st?.loaded ? `<a class="pill or" href="#settings" title="Fictional sample data is loaded">Demo data loaded</a>` : '';
 }
 function render(){
  let r = (location.hash || '#home').slice(1);
  if (!V[r]) r = 'home';
  if (r.startsWith('admin-') && !S.admin) r = 'home';
  const c = CUR();
- if (c){ S.done[c.id] ||= {}; if (c.sample && c.done){ Object.assign(S.done[c.id], {...c.done, ...S.done[c.id]}); } }
+ if (c) S.done[c.id] ||= {};
  A = c && KB ? activities(c) : null;
  if (NEEDS_CO.includes(r) && !c) r = 'home';
  drawNav(r);
- $('#main').innerHTML = `<div class="wrap">${V[r]()}</div>`;
+ const demo = c?.sample ? `<div class="banner demo" role="note"><span><b>Demo Environment</b> – You are viewing fictional sample company data.</span><button class="btn sm ghost" data-sample="remove">Remove demo data</button></div>` : '';
+ $('#main').innerHTML = `<div class="wrap">${demo}${V[r]()}</div>`;
  if (r === 'admin-register'){ ['#q','#fc','#fs','#ff'].forEach(s => $(s).addEventListener('input', regRows)); regRows(); }
  if (r === 'admin-rules'){ $('#trun').addEventListener('click', runTester); runTester(); }
  if (r === 'admin-deadlines'){ $('#drun').addEventListener('click', runDl); }
@@ -586,15 +662,18 @@ const route = () => { render(); $('#main').focus?.(); window.scrollTo(0, 0); };
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
- const t = e.target.closest('[data-open],[data-ob],[data-done],[data-undo],[data-close],[data-wiz],[data-set],#copy');
+ const t = e.target.closest('[data-open],[data-ob],[data-done],[data-undo],[data-close],[data-wiz],[data-set],[data-sample],[data-sample-go],[data-doc],#copy');
  if (!t) { const tr = e.target.closest('tr.ob'); if (tr && !e.target.closest('a')) toggleReg(tr); return; }
  if (t.dataset.open){ e.preventDefault(); const a = A?.acts.find(x => x.key === t.dataset.open); if (a) openDetail(a); }
  else if (t.dataset.ob){ const o = KB.obligations.find(x => x.obligation_id === t.dataset.ob); const a = A?.acts.find(x => x.o === o) || (() => { const c = FOUNDER_COPY[o.obligation_id] || [o.obligation_name, o.plain_summary, '']; return {o, r:{out:'NOT_TRIGGERED', v:''}, title:c[0], why:c[1], next:c[2], kind:'na', status:'na', preview:true}; })(); openDetail({...a, preview: !A}); }
  else if (t.dataset.done){ const c = CUR(); doneMap(c)[t.dataset.done] = iso(TODAY); save(); $('#dlg').close(); render(); }
- else if (t.dataset.undo){ const c = CUR(); delete doneMap(c)[t.dataset.undo]; if (c.sample && c.done) delete c.done[t.dataset.undo]; save(); if ($('#dlg').open) $('#dlg').close(); render(); }
+ else if (t.dataset.undo){ const c = CUR(); delete doneMap(c)[t.dataset.undo]; save(); if ($('#dlg').open) $('#dlg').close(); render(); }
  else if ('close' in t.dataset) $('#dlg').close();
  else if (t.dataset.wiz) wiz(t.dataset.wiz);
  else if (t.dataset.set){ const i = $('#' + t.dataset.set); i.value = t.dataset.v; i.dispatchEvent(new Event('input', {bubbles:true})); }
+ else if (t.dataset.sample) confirmSample(t.dataset.sample);
+ else if (t.dataset.sampleGo) runSample(t.dataset.sampleGo);
+ else if (t.dataset.doc){ e.preventDefault(); openDoc(t.dataset.doc); }
  else if (t.id === 'copy') copyCsv();
 });
 document.addEventListener('input', e => { const h = e.target.id && $('#' + e.target.id + '_h'); if (h && e.target.type === 'number') h.textContent = e.target.value === '' ? '' : inr(+e.target.value); });
@@ -613,11 +692,15 @@ async function copyCsv(){
 
 /* ---------------- boot ---------------- */
 load();
-for (const s of SAMPLES) if (!S.companies.some(c => c.id === s.id)) S.companies.push(structuredClone(s));
-if (!S.current || !S.companies.some(c => c.id === S.current)) S.current = S.companies[0].id;
+// Earlier versions injected two built-in demo companies. They were never user data, so drop them; sample data now lives in Settings.
+S.companies = (S.companies || []).filter(c => !['s-nimbus','s-ledgerly'].includes(c.id)); S.done ||= {}; delete S.done['s-nimbus']; delete S.done['s-ledgerly'];
+for (const k of ['directors','shareholders','meetings','documents']) S[k] ||= [];
+if (!S.current || !S.companies.some(c => c.id === S.current)) S.current = S.companies[0]?.id ?? null;
 fetch('kb.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(kb => {
  KB = kb; kb.deadline_rules.forEach(d => (DL[d.deadline_rule_id] ||= []).push(d));
- window.__LOT = {evaluate, compute, KB, activities, facts};   // exposed for automated parity tests
+ SEED = createSeedService({getState: () => S, commit, iso, obligationIds: new Set(kb.obligations.map(o => o.obligation_id)),
+  plan: c => { const had = c.id in S.done; const acts = activities(c).acts; if (!had) delete S.done[c.id]; return acts; }});
+ window.__LOT = {evaluate, compute, KB, activities, facts, seed: SEED, state: () => S};   // exposed for automated parity tests
  render();
 }).catch(e => { $('#main').innerHTML = `<div class="wrap"><h1>Couldn't load the legal database</h1><p class="mute">kb.json failed to load (${esc(e.message)}).</p></div>`; });
 }

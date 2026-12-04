@@ -1,0 +1,76 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="margin:0"><pre id=log></pre><iframe id=f style="border:0;width:1280px;height:900px"></iframe><script>
+/* Acceptance test for Settings → Sample Data Management. Served from site/ (see run_sample_data_test.sh). */
+const L=[];let fails=0;const log=m=>{L.push(m);document.getElementById('log').textContent=L.join('\n')};
+const ok=(c,m)=>{if(!c)fails++;log((c?'PASS ':'FAIL ')+m)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const GENUINE={id:'c-genuine',name:'My Real Startup Pvt Ltd',type:'pvt',inc:'2025-11-10',roInSpice:true,directors:2,resident:true,corpShareholder:false,subsidiary:false,holding:false,puc:500000,turnoverPrev:0,revenueCurr:0,dpiit:true,books:true,mseDues:false,otherMoney:false,events:[]};
+const LEGACY={id:'s-nimbus',sample:true,name:'Nimbus Robotics Pvt Ltd',type:'pvt',inc:'2026-06-15'};
+localStorage.setItem('lot.v1',JSON.stringify({companies:[LEGACY,GENUINE],current:'c-genuine',done:{'c-genuine':{'OB-POST-001|2025-12-10':'2025-12-01'},'s-nimbus':{'x':'y'}},admin:false}));
+const f=document.getElementById('f');
+const boot=()=>new Promise(r=>{f.onload=async()=>{for(let i=0;i<100&&!(f.contentWindow.__LOT&&f.contentWindow.__LOT.seed);i++)await sleep(50);r()};f.src='index.html?'+Math.random()+'#home'});
+(async()=>{try{
+ await boot(); let w=f.contentWindow, d=w.document, T=w.__LOT, S=T.state;
+ const q=s=>d.querySelector(s), go=async h=>{w.location.hash=h;await sleep(120)};
+ const genuineSnap=()=>JSON.stringify([S().companies.find(c=>c.id==='c-genuine'),S().done['c-genuine']]);
+ const G0=genuineSnap();
+ ok(!S().companies.some(c=>c.id==='s-nimbus')&&!S().done['s-nimbus'],'legacy built-in demo company migrated away');
+ ok(S().companies.length===1&&S().current==='c-genuine','genuine company kept and selected');
+ ok(!T.seed.status().loaded,'no sample data before loading');
+ // 1. load from Settings through the confirmation dialog
+ await go('settings'); ok(/Sample Data Management/.test(q('main').textContent)&&/Populate your workspace with realistic sample company information/.test(q('main').textContent),'Settings shows Sample Data Management section');
+ q('[data-sample=load]').click(); await sleep(80); ok(q('#dlg').open&&/Load sample data\?/.test(q('#dlg').textContent),'confirmation dialog before loading');
+ q('[data-sample-go=load]').click(); await sleep(250);
+ ok(/Sample data loaded/.test(q('#toast').textContent)&&q('#toast').className.includes('show'),'success notification shown');
+ const st=T.seed.status(); ok(st.loaded&&st.counts.companies===1&&st.counts.directors===2&&st.counts.shareholders===2&&st.counts.meetings===4&&st.counts.documents===14,'records created: '+JSON.stringify(st.counts));
+ const demo=S().companies.find(c=>c.sample); ok(demo&&demo.name==='Nexora Technologies Private Limited'&&demo.inc==='2026-06-15'&&demo.puc===100000&&demo.turnoverPrev===0&&demo.employees===3&&/DEMO/.test(demo.cin)&&/Bengaluru/.test(demo.office),'company profile matches spec, dummy CIN');
+ ok(['companies','directors','shareholders','meetings','documents'].every(k=>S()[k].filter(r=>r.companyId==='demo-nexora'||r.id==='demo-nexora').every(r=>r.sample===true&&r.seed==='nexora-demo-v1')),'every sample record carries the sample flag and seed id');
+ ok(S().current==='demo-nexora','demo company selected after load');
+ // 5. genuine untouched
+ ok(genuineSnap()===G0,'genuine company and its progress unchanged after load');
+ // 4. compliance uses existing logic: completions attach to real computed activities
+ const A=T.activities(demo), P=T.activities({...demo,id:'__plan'}); delete S().done['__plan']; const keys=new Set(P.acts.map(a=>a.key)), done=Object.keys(S().done['demo-nexora']);
+ ok(done.every(k=>keys.has(k)||(k.endsWith('|once')&&P.acts.find(a=>a.o.obligation_id===k.split('|')[0]).kind==='na')),'every simulated completion maps to an activity computed by the engine');
+ const by=s=>A.acts.filter(a=>a.status===s).length;
+ ok(A.doneList.length===10&&by('done')>=3&&by('over')>=1&&(by('soon')+by('month'))>=1&&by('later')>=1,`mix of statuses: done ${by('done')}, overdue ${by('over')}, soon/month ${by('soon')+by('month')}, later ${by('later')}`);
+ const inc20=A.acts.find(a=>a.o.obligation_id==='OB-POST-003'); ok(inc20&&T.compute('DL-INC20A',{incorporation_date:'2026-06-15'}).due.getTime()===inc20.due.getTime(),'INC-20A due date equals the deadline engine result ('+inc20.due.toDateString()+')');
+ const allObs=new Set(T.KB.obligations.map(o=>o.obligation_id)); ok(T.KB.obligations.length===65,'legal database still has 65 obligations (no fake obligations)');
+ ok([...S().meetings,...S().documents].every(r=>(r.obligationIds||[]).every(o=>allObs.has(o))),'all sample links point to existing obligations');
+ // 2/3/8. modules display interconnected records; demo clearly identified
+ await go('home'); ok(/Demo Environment – You are viewing fictional sample company data\./.test(q('main').textContent),'demo banner on dashboard');
+ ok(!!q('#demoflag .pill'),'sidebar sample-data indicator');
+ ok(q('.stat b')&&+q('.stat b').textContent>0,'dashboard shows attention items: '+q('.stat b').textContent);
+ await go('people'); ok(/Aarav Menon/.test(q('main').textContent)&&/DEMO-DIN-0001/.test(q('main').textContent)&&q('.own i'),'directors, shareholders and ownership shown');
+ await go('governance'); ok(d.querySelectorAll('main details').length===4&&/BR-2026-02/.test(q('main').textContent),'meetings with agendas and resolutions shown');
+ ok(d.querySelectorAll('main [data-ob]').length>5,'resolutions link to legal obligations');
+ await go('records'); ok(d.querySelectorAll('main [data-doc]').length===14,'14 documents in 4 categories');
+ q('[data-doc=demo-doc-reg-mem]').click(); await sleep(80); ok(q('#dlg').open&&/SC-DEMO-001/.test(q('#dlg').textContent)&&/Not an MCA-issued document/.test(q('#dlg').textContent),'register of members generated from shareholder records, marked as sample');
+ q('#dlg [data-ob]').click(); await sleep(80); ok(/View legal details/.test(q('#dlg').textContent),'document links open the legal obligation detail'); q('#dlg').close();
+ await go('completed'); ok(/Simulated · done/.test(q('main').textContent),'completions labelled as simulated');
+ ok(!/SRN|challan/i.test(JSON.stringify(S())),'no MCA filing confirmations (SRN/challan) generated');
+ // 7. no duplicates on repeated load
+ const r2=T.seed.load(); ok(r2.ok&&!r2.changed&&JSON.stringify(T.seed.status().counts)===JSON.stringify(st.counts),'second load adds nothing');
+ // persistence across reload
+ await boot(); w=f.contentWindow; d=w.document; T=w.__LOT; S=T.state;
+ ok(T.seed.status().loaded&&genuineSnap()===G0,'state persists across page reload');
+ // rollback: failing write leaves everything unchanged
+ const before=w.localStorage.getItem('lot.v1'); const orig=w.Storage.prototype.setItem; w.Storage.prototype.setItem=function(){throw new Error('QuotaExceededError (simulated)')};
+ const rf=T.seed.remove(); w.Storage.prototype.setItem=orig;
+ ok(!rf.ok&&T.seed.status().loaded&&w.localStorage.getItem('lot.v1')===before,'failed removal rolls back (nothing changed)');
+ // 6. remove via the banner button
+ await go('home'); q('main [data-sample=remove]').click(); await sleep(80); ok(q('#dlg').open&&/Remove sample data\?/.test(q('#dlg').textContent),'confirmation dialog before removing');
+ q('[data-sample-go=remove]').click(); await sleep(250);
+ ok(!T.seed.status().loaded&&!S().directors.length&&!S().meetings.length&&!S().documents.length&&!S().done['demo-nexora']&&!S().sampleMeta,'all sample records removed');
+ ok(genuineSnap()===G0&&S().companies.length===1&&S().current==='c-genuine','genuine records preserved, previous company re-selected');
+ ok(!/Demo Environment/.test(d.querySelector('main').textContent)&&!q('#demoflag .pill'),'demo banner and indicator gone');
+ const r3=T.seed.remove(); ok(r3.ok&&!r3.changed,'second removal is a no-op');
+ // failed load rolls back
+ w.Storage.prototype.setItem=function(){throw new Error('simulated')}; const lf=T.seed.load(); w.Storage.prototype.setItem=orig;
+ ok(!lf.ok&&!T.seed.status().loaded&&!S().directors.length&&S().companies.length===1,'failed load rolls back (nothing added)');
+ // leftovers from an interrupted run are cleaned, never duplicated
+ S().directors.push({id:'demo-dir-1',companyId:'demo-nexora',sample:true,seed:'nexora-demo-v1',name:'orphan'});
+ const r4=T.seed.load(); ok(r4.ok&&r4.changed&&S().directors.filter(x=>x.id==='demo-dir-1').length===1&&S().directors[0].name==='Aarav Menon','leftover sample records are replaced, not duplicated');
+ ok(JSON.stringify(T.seed.status().counts)===JSON.stringify(st.counts),'reload after removal gives identical counts');
+ ok(genuineSnap()===G0,'genuine records untouched after reload');
+ log(fails?`RESULT: ${fails} FAILED`:'RESULT: ALL PASSED');
+}catch(e){log('FAIL exception '+e.stack);log('RESULT: ERROR')}})();
+</script></body></html>

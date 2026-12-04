@@ -32,6 +32,8 @@ psql legal_kb -f db/schema.sql -f db/seed.sql     # load into PostgreSQL 14+
 * **Advanced workspace:** switch it on in the sidebar. It holds the full obligation register, an applicability-rule tester, the deadline calculator, validation, sources and amendments, scope and file downloads.
 * `app.js` ports the two engines without changing them. A headless-browser parity run on 2026-12-04 compared 520 applicability evaluations and 1,161 deadline cases against `src/engine/` and found 0 differences.
 * Company profiles and "done" marks live only in the browser (localStorage). The founder copy also needs professional review.
+* **Sample data** (Settings → Sample Data Management): `seed.js` loads or removes a fictional company, Nexora Technologies Private Limited, with its directors, shareholders, board meetings, resolutions, documents and simulated completions. Every record is tagged `sample: true, seed: "nexora-demo-v1"`. Load and remove are idempotent. Each one stages a copy of the state, checks referential integrity and commits in a single write, so a failure changes nothing. Completions attach to activities computed by the existing engine. No obligations are created and no MCA filing confirmations are generated. The PostgreSQL schema covers only the legal knowledge base; it has no company tables.
+* Acceptance test: `tests/browser/run_sample_data_test.sh` (headless Chromium, 39 checks).
 * Run locally: `./serve.sh 8080`, then open http://localhost:8080.
 
 ## Editing workflow
