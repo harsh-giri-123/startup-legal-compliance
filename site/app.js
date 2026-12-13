@@ -22,6 +22,14 @@ let S = { companies: [], directors: [], shareholders: [], meetings: [], document
 let SEED = null;   // sample-data seed service (seed.js), created at boot
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.companies) S = v; } catch (e) {} };
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+/* Appearance: 'system' follows the device; 'light'/'dark' override it. Kept apart from company data. */
+const THEME_KEY = 'lot.theme';
+const getTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } };
+function setTheme(t){
+ try { t === 'system' ? localStorage.removeItem(THEME_KEY) : localStorage.setItem(THEME_KEY, t); } catch (e) {}
+ if (t === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+}
+const themeSeg = (labels) => [['system','System','monitor'],['light','Light','sun'],['dark','Dark','moon']].map(([v, l, i]) => `<button type="button" data-theme-set="${v}" aria-pressed="${getTheme() === v}" title="${l} theme">${ic(i)}${labels ? `<span>${l}</span>` : `<span class="vh">${l}</span>`}</button>`).join('');
 /* Transactional commit for the seed service: serialise and write the whole staged state in one call.
    If the write throws (quota, private mode) the in-memory state is not replaced, so nothing changes. */
 const commit = next => { localStorage.setItem(KEY, JSON.stringify(next)); S = next; };
@@ -229,7 +237,7 @@ const ICON = {home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', 
  book:'M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19a2 2 0 0 1 2-2h13', scale:'M12 3v18M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0zM8 21h8',
  alert:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5M12 16h.01', clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', db:'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
  tree:'M12 3v6M6 15v-3h12v3M4 15h4v6H4zM16 15h4v6h-4zM10 3h4v4h-4z', shield:'M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z', link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
- plus:'M12 5v14M5 12h14', gavel:'M14 4l6 6M11 7l6 6M12.5 5.5l-6 6 3 3 6-6M8 13l-5 5 2 2 5-5M13 21h8', folder:'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z', box:'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7'};
+ plus:'M12 5v14M5 12h14', sun:'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4', moon:'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z', monitor:'M3 5h18v11H3zM8 20h8M12 16v4', gavel:'M14 4l6 6M11 7l6 6M12.5 5.5l-6 6 3 3 6-6M8 13l-5 5 2 2 5-5M13 21h8', folder:'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z', box:'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7'};
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 function dueText(a){
  if (a.status === 'done') return `${CUR()?.sample ? 'Simulated · done' : 'Done'} ${fmtS(a.done)}`;
@@ -406,6 +414,7 @@ V.settings = () => {
    : `<p class="sm">Adds one fictional company, Nexora Technologies Private Limited (incorporated 15 June 2026, Bengaluru), with directors, shareholders, board meetings, documents and simulated completions. Your own companies are not changed.</p>`}
   <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri" data-sample="load" ${st.loaded ? 'disabled title="Sample data is already loaded"' : ''}>Load Sample Data</button><button class="btn" data-sample="remove" ${st.loaded || st.partial ? '' : 'disabled title="No sample data to remove"'}>Remove Sample Data</button></div>
   <p class="sm mute" style="margin-top:12px">Sample records are tagged as sample data and kept apart from your own records. Removing them deletes only those records. All names and identifiers are fictional, and no MCA filing confirmations are created.</p></section>
+ <section class="sec card"><div class="sech"><h2>Appearance</h2></div><p class="mute">Choose light or dark, or follow your device setting.</p><span class="seg" role="group" aria-label="Theme">${themeSeg(true)}</span></section>
  <p class="note">Your data is stored in this browser only.</p>`;
 };
 function confirmSample(kind){
@@ -640,6 +649,7 @@ function drawNav(r){
  $('#nav').innerHTML = [...NAV, ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${id === 'obligations' && attn ? `<span class="n">${attn}</span>` : ''}</a>`).join('')).join('');
  $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + '<option value="__new">+ Add a company</option>';
  $('#admin').checked = !!S.admin;
+ $('#theme').innerHTML = themeSeg(false);
  const st = SEED?.status(); $('#demoflag').innerHTML = st?.loaded ? `<a class="pill or" href="#settings" title="Fictional sample data is loaded">Demo data loaded</a>` : '';
 }
 function render(){
@@ -662,7 +672,7 @@ const route = () => { render(); $('#main').focus?.(); window.scrollTo(0, 0); };
 
 /* ---------------- events ---------------- */
 document.addEventListener('click', e => {
- const t = e.target.closest('[data-open],[data-ob],[data-done],[data-undo],[data-close],[data-wiz],[data-set],[data-sample],[data-sample-go],[data-doc],#copy');
+ const t = e.target.closest('[data-open],[data-ob],[data-done],[data-undo],[data-close],[data-wiz],[data-set],[data-sample],[data-sample-go],[data-doc],[data-theme-set],#copy');
  if (!t) { const tr = e.target.closest('tr.ob'); if (tr && !e.target.closest('a')) toggleReg(tr); return; }
  if (t.dataset.open){ e.preventDefault(); const a = A?.acts.find(x => x.key === t.dataset.open); if (a) openDetail(a); }
  else if (t.dataset.ob){ const o = KB.obligations.find(x => x.obligation_id === t.dataset.ob); const a = A?.acts.find(x => x.o === o) || (() => { const c = FOUNDER_COPY[o.obligation_id] || [o.obligation_name, o.plain_summary, '']; return {o, r:{out:'NOT_TRIGGERED', v:''}, title:c[0], why:c[1], next:c[2], kind:'na', status:'na', preview:true}; })(); openDetail({...a, preview: !A}); }
@@ -671,6 +681,7 @@ document.addEventListener('click', e => {
  else if ('close' in t.dataset) $('#dlg').close();
  else if (t.dataset.wiz) wiz(t.dataset.wiz);
  else if (t.dataset.set){ const i = $('#' + t.dataset.set); i.value = t.dataset.v; i.dispatchEvent(new Event('input', {bubbles:true})); }
+ else if (t.dataset.themeSet){ setTheme(t.dataset.themeSet); document.querySelectorAll('[data-theme-set]').forEach(b => b.setAttribute('aria-pressed', b.dataset.themeSet === getTheme())); }
  else if (t.dataset.sample) confirmSample(t.dataset.sample);
  else if (t.dataset.sampleGo) runSample(t.dataset.sampleGo);
  else if (t.dataset.doc){ e.preventDefault(); openDoc(t.dataset.doc); }

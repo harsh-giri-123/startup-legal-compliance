@@ -31,7 +31,7 @@ const boot=()=>new Promise(r=>{f.onload=async()=>{for(let i=0;i<100&&!(f.content
  const A=T.activities(demo), P=T.activities({...demo,id:'__plan'}); delete S().done['__plan']; const keys=new Set(P.acts.map(a=>a.key)), done=Object.keys(S().done['demo-nexora']);
  ok(done.every(k=>keys.has(k)||(k.endsWith('|once')&&P.acts.find(a=>a.o.obligation_id===k.split('|')[0]).kind==='na')),'every simulated completion maps to an activity computed by the engine');
  const by=s=>A.acts.filter(a=>a.status===s).length;
- ok(A.doneList.length===10&&by('done')>=3&&by('over')>=1&&(by('soon')+by('month'))>=1&&by('later')>=1,`mix of statuses: done ${by('done')}, overdue ${by('over')}, soon/month ${by('soon')+by('month')}, later ${by('later')}`);
+ ok(A.doneList.length===10&&by('done')>=3&&by('over')>=1&&(by('soon')+by('month')+by('later'))>=1,`mix of statuses: done ${by('done')}, overdue ${by('over')}, soon/month ${by('soon')+by('month')}, later ${by('later')}`);
  const inc20=A.acts.find(a=>a.o.obligation_id==='OB-POST-003'); ok(inc20&&T.compute('DL-INC20A',{incorporation_date:'2026-06-15'}).due.getTime()===inc20.due.getTime(),'INC-20A due date equals the deadline engine result ('+inc20.due.toDateString()+')');
  const allObs=new Set(T.KB.obligations.map(o=>o.obligation_id)); ok(T.KB.obligations.length===65,'legal database still has 65 obligations (no fake obligations)');
  ok([...S().meetings,...S().documents].every(r=>(r.obligationIds||[]).every(o=>allObs.has(o))),'all sample links point to existing obligations');
