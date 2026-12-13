@@ -40,6 +40,33 @@ tests/browser/run_account_test.sh                   # end-to-end account mode (h
 | Tests and acceptance status | `tests/phase2/`, `tests/browser/`, `docs/phase2/06_test_coverage_report.md` |
 | Known limitations / deployment | `docs/phase2/07_known_limitations.md`, `08_deployment_and_migration.md` |
 
+## Phase 3 – Compliance management engine
+
+Turns each company's Phase 2 applicability into compliance tasks:
+- deadlines from the Phase 1 deadline engine (unverified rules are blocked, not guessed);
+- dashboard, My Compliance, task pages, Compliance Calendar (month, year and list; PDF, CSV and ICS export);
+- evidence uploads, Compliance History, in-app notifications (email when SMTP is configured), team roles;
+- a background worker that runs without any browser.
+
+Completion is always recorded as *reported by the user*, never as an MCA filing confirmation.
+
+```bash
+python3 -m server run-jobs --db var/legalops.db     # reminders and daily re-checks (the server also runs them itself)
+tests/browser/run_phase3_test.sh                     # end-to-end Phase 3 (headless Chromium)
+```
+
+| Deliverable | Where |
+|---|---|
+| Implementation plan | `docs/phase3/00_implementation_plan.md` |
+| Schema | `db/phase3_schema.sql`, `docs/phase3/01_schema.md` |
+| API | `server/api_p3.py`, `docs/phase3/02_api.md` |
+| Tasks and deadlines | `server/tasks.py`, `server/deadline_service.py`, `docs/phase3/03_task_and_deadline_engine.md` |
+| Notifications and jobs | `server/notify.py`, `server/worker.py`, `docs/phase3/04_notifications_and_jobs.md` |
+| Evidence, calendar, roles | `server/evidence.py`, `server/calendar_svc.py`, `server/access.py` |
+| Frontend | `site/phase3.js` |
+| Tests and acceptance status | `tests/phase3/`, `tests/browser/phase3_test.js`, `docs/phase3/05_test_report.md` |
+| Known limitations / deployment | `docs/phase3/06_known_limitations.md`, `07_deployment_and_migration.md` |
+
 ## Commands (Python 3.10+, standard library only)
 
 ```bash

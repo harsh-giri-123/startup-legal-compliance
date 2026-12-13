@@ -23,6 +23,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
+from . import access as AC
 from . import assessment as A
 from . import db as D
 from . import report as R
@@ -159,6 +160,29 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(400, "Expected a JSON object.")
         return data
 
+    def raw_body(self, limit):
+        """Binary upload body (evidence). Size is checked before reading."""
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            raise HttpError(400, "Bad Content-Length.") from None
+        if n > limit:
+            if n <= 4 * limit:   # drain so the client receives the answer instead of a broken connection
+                left = n
+                while left > 0:
+                    chunk = self.rfile.read(min(65536, left))
+                    if not chunk:
+                        break
+                    left -= len(chunk)
+            else:
+                self.close_connection = True
+            raise HttpError(413, f"Files can be up to {limit // (1024 * 1024)} MB.")
+        if n <= 0:
+            raise S.ValidationError({"file": "The file is empty."})
+        if not (self.headers.get("Content-Type") or "").startswith("application/octet-stream"):
+            raise HttpError(415, "Send the file as application/octet-stream.")
+        return self.rfile.read(n)
+
     def cookie_token(self):
         for part in (self.headers.get("Cookie") or "").split(";"):
             k, _, v = part.strip().partition("=")
@@ -218,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise HttpError(403, "Your session has expired. Refresh the page and try again.")
                     if admin and user["role"] != "admin":
                         raise HttpError(404, "Not found.")
-                ctx["body"] = self.body() if method in ("POST", "PUT") else {}
+                ctx["body"] = self.body() if method in ("POST", "PUT") and not getattr(fn, "raw", False) else {}
                 return fn(self, ctx, *mt.groups())
             known = any(rx.match(url.path) for _, rx, *_ in ROUTES)
             raise HttpError(405 if known else 404, "Method not allowed." if known else "Not found.")
@@ -228,8 +252,12 @@ class Handler(BaseHTTPRequestHandler):
             self.json(422, {"error": "Please check the highlighted fields.", "fields": e.errors})
         except ST.NotFound:
             self.json(404, {"error": "Not found."})
+        except AC.Denied as e:
+            self.json(403, {"error": str(e)})
         except ST.Forbidden as e:
             self.json(403 if "attempts" not in str(e) else 429, {"error": str(e) or "Not allowed."})
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True   # the browser went away (page closed or navigated); nothing to answer
         except Exception:   # noqa: BLE001
             traceback.print_exc()
             self.json(500, {"error": "Something went wrong on our side. Nothing was saved."})
@@ -466,12 +494,12 @@ def sd_status(h, ctx):
 
 @route("POST", "/api/sample-data/load")
 def sd_load(h, ctx):
-    h.json(200, SAMPLE.load(ctx["con"], ctx["kb"], ctx["user"]["id"], ST.org_of(ctx["con"], ctx["user"]["id"]), ip=ctx["ip"]))
+    h.json(200, SAMPLE.load(ctx["con"], ctx["kb"], ctx["user"]["id"], ST.org_of(ctx["con"], ctx["user"]["id"]), ip=ctx["ip"], db_path=h.app.db_path))
 
 
 @route("POST", "/api/sample-data/remove")
 def sd_remove(h, ctx):
-    h.json(200, SAMPLE.remove(ctx["con"], ctx["user"]["id"], ST.org_of(ctx["con"], ctx["user"]["id"]), ctx["ip"]))
+    h.json(200, SAMPLE.remove(ctx["con"], ctx["user"]["id"], ST.org_of(ctx["con"], ctx["user"]["id"]), ctx["ip"], db_path=h.app.db_path))
 
 
 # ---------------------------------------------------------------- administration (role admin; every read is audited)
@@ -611,9 +639,17 @@ def adm_audit(h, ctx):
     h.json(200, {"audit": rows})
 
 
-def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, **limits):
+def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, worker=False, worker_interval=900, **limits):
     app = App(db_path, secure_cookies=secure_cookies, **limits)
     handler = type("BoundHandler", (Handler,), {"app": app})
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True
+    srv.worker = None
+    if worker:   # scheduled jobs (reminders, daily re-checks, e-mail) run in the server process, independent of browsers
+        from .worker import Worker
+        srv.worker = Worker(db_path, app.kb, worker_interval)
+        srv.worker.start()
     return srv
+
+
+from . import api_p3  # noqa: E402,F401  (registers the Phase 3 routes)

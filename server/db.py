@@ -10,7 +10,8 @@ import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA = os.path.join(ROOT, "db", "phase2_schema.sql")
-SCHEMA_VERSION = 1
+SCHEMA_P3 = os.path.join(ROOT, "db", "phase3_schema.sql")
+SCHEMA_VERSION = 2   # 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles)
 
 
 def now() -> str:
@@ -39,7 +40,11 @@ def connect(path: str) -> sqlite3.Connection:
 
 @contextlib.contextmanager
 def transaction(con: sqlite3.Connection):
-    """BEGIN IMMEDIATE … COMMIT; any exception rolls back everything written inside the block."""
+    """BEGIN IMMEDIATE … COMMIT; any exception rolls back everything written inside the block.
+    Re-entrant: a block opened inside another transaction joins it (the outer block commits or rolls back)."""
+    if con.in_transaction:
+        yield con
+        return
     con.execute("BEGIN IMMEDIATE")
     try:
         yield con
@@ -56,11 +61,19 @@ def migrate(path: str, kb) -> None:
     con = connect(path)
     try:
         con.execute("PRAGMA journal_mode = WAL")
-        with open(SCHEMA, encoding="utf-8") as f:
-            con.executescript(f.read())
+        for schema in (SCHEMA, SCHEMA_P3):
+            with open(schema, encoding="utf-8") as f:
+                con.executescript(f.read())
         with transaction(con):
-            if not con.execute("SELECT 1 FROM schema_migrations WHERE version = ?", (SCHEMA_VERSION,)).fetchone():
-                con.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (SCHEMA_VERSION, now()))
+            # Phase 3: access role per organisation membership (existing owners become administrators)
+            cols = {r["name"] for r in con.execute("PRAGMA table_info(organisation_members)")}
+            if "access_role" not in cols:
+                con.execute("ALTER TABLE organisation_members ADD COLUMN access_role TEXT")
+            con.execute("UPDATE organisation_members SET access_role = 'administrator' WHERE access_role IS NULL AND role = 'owner'")
+            con.execute("UPDATE organisation_members SET access_role = 'contributor' WHERE access_role IS NULL")
+            for v in range(1, SCHEMA_VERSION + 1):
+                if not con.execute("SELECT 1 FROM schema_migrations WHERE version = ?", (v,)).fetchone():
+                    con.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (v, now()))
             for o in kb.obligations:
                 con.execute(
                     "INSERT INTO kb_obligation_keys(obligation_id, category, product_status, kb_version, synced_at) "

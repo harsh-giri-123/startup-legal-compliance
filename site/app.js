@@ -234,7 +234,7 @@ const ATTN = ['over','soon','month','event','step','confirm','info'];
 const rank = a => ({over:0, soon:1, month:2, info:3, event:4, step:5, confirm:6, review:7, later:8}[a.status] ?? 9);
 
 /* ---------------- UI helpers ---------------- */
-const ICON = {home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', building:'M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20',
+const ICON = {bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0', upload:'M12 16V4M7 9l5-5 5 5M4 20h16', home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', building:'M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20',
  users:'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M16 11a3 3 0 1 0 0-6M21 20c0-2.5-2-4.3-4.5-4.8', list:'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
  cal:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4', check:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM8 12l3 3 5-6',
  file:'M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h6', tmpl:'M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM4 10h16M10 10v10',
@@ -666,17 +666,22 @@ const NAV = [
  ['Workspace', [['settings','Settings','gear']]]
 ];
 const NAV_ADMIN = ['Advanced', [['admin-register','Obligation register','db'], ['admin-rules','Applicability rules','tree'], ['admin-deadlines','Deadline rules','clock'], ['admin-validation','Validation','shield'], ['admin-reviews','Legal review tracking','check'], ['admin-sources','Sources & amendments','link'], ['admin-scope','Legal scope','box'], ['admin-files','Research deliverables','file']]];
-const NEEDS_CO = ['company','people','governance','records','obligations','deadlines','completed','documents'];
+const NEEDS_CO = ['company','people','governance','records','obligations','deadlines','completed','documents','compliance','calendar','history','my-documents','task'];
+let RARG = null;   // route argument: '#task/<id>' -> 'task' with RARG '<id>'
 function drawNav(r){
  const attn = A ? A.acts.filter(a => ATTN.includes(a.status)).length : 0;
- $('#nav').innerHTML = [...(P2.on ? P2.nav() : NAV), ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${id === 'obligations' && attn ? `<span class="n">${attn}</span>` : ''}</a>`).join('')).join('');
+ const badge = id => P2.on ? (P2.badge ? P2.badge(id) : 0) : id === 'obligations' ? attn : 0;
+ if (P2.on && P2.navOf) r = P2.navOf(r);
+ $('#nav').innerHTML = [...(P2.on ? P2.nav() : NAV), ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => { const n = badge(id); return `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${n ? `<span class="n">${n}</span>` : ''}</a>`; }).join('')).join('');
  $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + '<option value="__new">+ Add a company</option>';
  $('#admin').checked = !!S.admin;
  $('#theme').innerHTML = themeSeg(false);
  const st = P2.on ? P2.sampleStatus() : SEED?.status(); $('#demoflag').innerHTML = st?.loaded ? `<a class="pill or" href="#settings" title="Fictional sample data is loaded">Demo data loaded</a>` : '';
+ if (P2.on && P2.afterNav) P2.afterNav(r);
 }
 function render(){
- let r = (location.hash || '#home').slice(1);
+ const parts = (location.hash || '#home').slice(1).split('/');
+ let r = parts[0] || 'home'; RARG = parts.length > 1 ? decodeURIComponent(parts.slice(1).join('/')) : null;
  if (!V[r]) r = 'home';
  if (r.startsWith('admin-') && !S.admin && !(P2.on && P2.isAdmin() && P2.ADMIN_VIEWS.includes(r))) r = 'home';
  if (P2.on) r = P2.gate(r);
@@ -739,7 +744,7 @@ Promise.all([fetch('kb.json').then(r => { if (!r.ok) throw new Error(r.status); 
  SEED = createSeedService({getState: () => S, commit, iso, obligationIds: new Set(kb.obligations.map(o => o.obligation_id)),
   plan: c => { const had = c.id in S.done; const acts = activities(c).acts; if (!had) delete S.done[c.id]; return acts; }});
  window.__LOT = {evaluate, compute, KB, activities, facts, seed: SEED, state: () => S};   // exposed for automated parity tests
- if (account) await P2.attach({V, render, toast, esc, $, iso, pd, fmt, fmtS, inr, TODAY, ic, listOf, rank, themeSeg, openDetail, CUR, getS: () => S, getA: () => A, KB: () => KB});
+ if (account) await P2.attach({V, render, toast, esc, $, iso, pd, fmt, fmtS, inr, TODAY, ic, listOf, rank, themeSeg, openDetail, CUR, getS: () => S, getA: () => A, KB: () => KB, arg: () => RARG});
  render();
 }).catch(e => { $('#main').innerHTML = `<div class="wrap"><h1>Couldn't load the legal database</h1><p class="mute">kb.json failed to load (${esc(e.message)}).</p></div>`; });
 }

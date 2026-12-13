@@ -62,7 +62,7 @@ def register(con, email, password, name, ip=None):
         con.execute("INSERT INTO users(id, email, name, password_hash, created_at, updated_at) VALUES (?,?,?,?,?,?)",
                     (uid, email, name, S.hash_password(password), ts, ts))
         con.execute("INSERT INTO organisations(id, name, created_at) VALUES (?,?,?)", (oid, f"{name}'s workspace", ts))
-        con.execute("INSERT INTO organisation_members(organisation_id, user_id, role, created_at) VALUES (?,?,?,?)", (oid, uid, "owner", ts))
+        con.execute("INSERT INTO organisation_members(organisation_id, user_id, role, access_role, created_at) VALUES (?,?,?,?,?)", (oid, uid, "owner", "administrator", ts))
         D.audit(con, uid, None, "user.register", "user", uid, None, ip, oid)
     return D.row(con, "SELECT * FROM users WHERE id = ?", (uid,))
 
@@ -129,6 +129,14 @@ def company_for(con, user, company_id):
                    "WHERE c.id = ? AND m.user_id = ? AND c.company_status = 'active'", (company_id, user["id"]))
     if not c:
         raise NotFound()
+    return c
+
+
+def editable(con, user, company_id):
+    """company_for() plus the 'company.edit' permission (administrators and compliance managers)."""
+    from . import access as AC
+    c = company_for(con, user, company_id)
+    AC.require(con, user, c, "company.edit")
     return c
 
 
@@ -250,6 +258,8 @@ def reassess(con, kb, company, user_id, reason, ip=None):
     res = A.run(con, kb, company["id"], user_id, "profile_update", reason)
     D.audit(con, user_id, company["id"], "assessment.reassessed" if res["created"] else "assessment.no_change", "assessment",
             res["assessment"]["id"], {"reason": reason, "changes": len(res["changes"])}, ip)
+    from . import tasks as T
+    T.sync(con, kb, company["id"], user_id, reason=reason)
     return {"created": res["created"], "version": res["assessment"]["assessment_version"], "changes": res["changes"]}
 
 
@@ -334,7 +344,7 @@ def get_profile(con, user, company_id):
 
 
 def update_company(con, kb, user, company_id, data, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     e = {}
     fields = _company_fields(data, e, partial=True)
     if "authorised_share_capital" not in fields and fields.get("paid_up_share_capital") is not None and c["authorised_share_capital"] is not None \
@@ -362,7 +372,7 @@ def _child(con, table, company_id, rid):
 
 
 def save_director(con, kb, user, company_id, data, did=None, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     e = {}
     f = _director_fields(data, e)
     if e:
@@ -384,7 +394,7 @@ def save_director(con, kb, user, company_id, data, did=None, ip=None):
 
 
 def remove_director(con, kb, user, company_id, did, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     with D.transaction(con):
         old = _child(con, "company_directors", company_id, did)
         con.execute("UPDATE company_directors SET status = 'removed', updated_at = ? WHERE id = ?", (D.now(), did))
@@ -394,7 +404,7 @@ def remove_director(con, kb, user, company_id, did, ip=None):
 
 
 def save_shareholder(con, kb, user, company_id, data, sid=None, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     e = {}
     f = _shareholder_fields(data, e)
     if e:
@@ -414,7 +424,7 @@ def save_shareholder(con, kb, user, company_id, data, sid=None, ip=None):
 
 
 def remove_shareholder(con, kb, user, company_id, sid, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     with D.transaction(con):
         old = _child(con, "company_shareholders", company_id, sid)
         con.execute("UPDATE company_shareholders SET status = 'removed', updated_at = ? WHERE id = ?", (D.now(), sid))
@@ -424,7 +434,7 @@ def remove_shareholder(con, kb, user, company_id, sid, ip=None):
 
 
 def save_financial(con, kb, user, company_id, data, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     e = {}
     f = _financial_fields(data, e)
     if e:
@@ -442,7 +452,7 @@ def save_financial(con, kb, user, company_id, data, ip=None):
 
 
 def delete_financial(con, kb, user, company_id, fy, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     with D.transaction(con):
         r = D.row(con, "SELECT * FROM company_financial_profiles WHERE company_id = ? AND financial_year = ?", (company_id, fy))
         if not r:
@@ -471,7 +481,7 @@ COMPLIANCE_Q = {qid: q["feeds"]["compliance"] for qid, q in QUESTIONS.items() if
 
 
 def save_answers(con, kb, user, company_id, answers: dict, ip=None):
-    c = company_for(con, user, company_id)
+    c = editable(con, user, company_id)
     if not isinstance(answers, dict) or len(answers) > 60:
         raise S.ValidationError({"answers": "Send an object of answers."})
     e, clean = {}, {}
@@ -516,13 +526,15 @@ def save_answers(con, kb, user, company_id, answers: dict, ip=None):
 
 
 def complete_assessment(con, kb, user, company_id, ip=None):
-    company_for(con, user, company_id)
+    editable(con, user, company_id)
     with D.transaction(con):
         if not A.draft(con, company_id):
             A.ensure_draft(con, company_id, user["id"])
         first = not A.latest_completed(con, company_id)
         res = A.run(con, kb, company_id, user["id"], "questionnaire", "Questionnaire completed" if first else "Assessment updated", force=first)
         D.audit(con, user["id"], company_id, "assessment.completed", "assessment", res["assessment"]["id"], {"created": res["created"]}, ip)
+        from . import tasks as T
+        T.sync(con, kb, company_id, user["id"], reason="Questionnaire completed" if first else "Assessment updated")
     return res
 
 
@@ -533,6 +545,8 @@ def refresh_assessment(con, kb, user, company_id, ip=None):
         return {"created": False, "assessment": None, "changes": []}
     with D.transaction(con):
         res = A.run(con, kb, company_id, user["id"], "refresh", "Periodic re-check (assessment date moved on)")
+        from . import tasks as T
+        T.sync(con, kb, company_id, user["id"], reason="Periodic re-check")
     return res
 
 
@@ -589,7 +603,7 @@ def compliance(con, user, company_id):
 
 
 def set_compliance(con, kb, user, company_id, data, ip=None):
-    company_for(con, user, company_id)
+    editable(con, user, company_id)
     e = {}
     oid = S.clean_text(data.get("obligation_id"), "obligation_id", e, required=True, max_len=20)
     cycle = S.clean_text(data.get("cycle_key"), "cycle_key", e, required=True, max_len=20, pattern=r"[A-Za-z0-9-]+")
@@ -604,11 +618,14 @@ def set_compliance(con, kb, user, company_id, data, ip=None):
                     "VALUES (?,?,?,?,?,?,?,?,?) ON CONFLICT(company_id, legal_obligation_id, cycle_key) DO UPDATE SET completed_on = excluded.completed_on, "
                     "source = 'user', updated_at = excluded.updated_at", (D.new_id(), company_id, oid, cycle, on, "user", user["id"], ts, ts))
         D.audit(con, user["id"], company_id, "compliance.completed", "obligation", oid, {"cycle": cycle, "on": on}, ip)
+        if A.latest_completed(con, company_id):
+            from . import tasks as T
+            T.sync(con, kb, company_id, user["id"], reason="Completion recorded")
     return compliance(con, user, company_id)
 
 
 def clear_compliance(con, user, company_id, oid, cycle, ip=None):
-    company_for(con, user, company_id)
+    editable(con, user, company_id)
     with D.transaction(con):
         con.execute("DELETE FROM compliance_records WHERE company_id = ? AND legal_obligation_id = ? AND cycle_key = ?", (company_id, oid, cycle))
         D.audit(con, user["id"], company_id, "compliance.undone", "obligation", oid, {"cycle": cycle}, ip)

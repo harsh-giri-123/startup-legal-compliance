@@ -40,6 +40,7 @@ P2.attach = async ctx => {
  Object.assign(S, {companies: [], directors: [], shareholders: [], meetings: [], documents: [], done: {}});
  const l = local(); S.current = l.current || null; S.admin = !!l.admin;
  Object.assign(X.V, VIEWS);
+ if (window.P3) P3.attach(X, LIB);   // Phase 3 compliance management views (site/phase3.js)
  const me = await api('GET', '/api/auth/me').catch(() => ({user: null}));
  if (me.user){ P2.user = me.user; csrf = me.csrf; await afterLogin(); }
  drawAccount();
@@ -104,20 +105,23 @@ function reassessMsg(ra, base){
 /* ---------------- hooks used by app.js ---------------- */
 P2.isAdmin = () => P2.user?.role === 'admin';
 P2.ADMIN_VIEWS = ['admin-companies', 'admin-company', 'admin-review'];
-P2.NEEDS_ASSESSMENT = ['home', 'obligations', 'deadlines', 'completed', 'documents'];
+P2.NEEDS_ASSESSMENT = ['home', 'compliance', 'calendar', 'task', 'obligations', 'deadlines', 'completed', 'documents'];
+/* Phase 3 navigation (Part 14). Applicability assessment, templates and the legal library stay reachable from the pages
+   that use them (My Compliance, My Documents, task legal details) rather than as top-level items. */
 P2.nav = () => {
  const n = [
   ['', [['home','Home','home']]],
   ['My company', [['company','Company profile','building'], ['people','Directors & shareholders','users']]],
-  ['Compliance', [['obligations','My obligations','list'], ['assessment','Applicability assessment','shield'], ['deadlines','Upcoming deadlines','cal'], ['completed','Completed activities','check']]],
-  ['Documents', [['documents','Required documents','file'], ['templates','Templates','tmpl']]],
-  ['Legal library', [['learn','Understand company law','book'], ['requirements','Legal requirements','scale']]],
-  ['Workspace', [['settings','Settings','gear']]]];
- if (P2.isAdmin()) n.push(['Administration', [['admin-companies','Company assessments','db'], ['admin-review','Rule execution & review','tree']]]);
+  ['Compliance', [['compliance','My Compliance','list'], ['calendar','Compliance Calendar','cal'], ['history','Compliance History','clock']]],
+  ['Documents', [['my-documents','My Documents','folder']]],
+  ['', [['settings','Settings','gear']]]];
+ if (P2.isAdmin()) n.push(['Administration', [['admin-companies','Company assessments','db'], ['admin-review','Rule execution & review','tree'], ['admin-jobs','Background jobs & tasks','clock']]]);
  return n;
 };
+P2.ADMIN_VIEWS.push('admin-jobs');
 P2.gate = r => {
  if (!P2.user) return 'login';
+ if (window.P3) r = P3.alias(r);
  const c = X.CUR();
  if (r === 'setup') return 'onboard';
  if (c && !c.loaded){ P2.ensure(c); return 'p2-loading'; }
@@ -481,9 +485,7 @@ VIEWS.people = () => {
  const p = CO[c.id]?.profile; if (!p) return '<p class="mute">Loading…</p>';
  const act = p.directors.filter(d => d.status === 'active'), past = p.directors.filter(d => d.status === 'resigned');
  const gov = c.server?.['OB-GOV-001'];
- const A = X.getA();
  const ids = ['OB-INC-003', 'OB-ANN-008', 'OB-ANN-009', 'OB-ANN-010', 'OB-GOV-001', 'OB-POST-006', 'OB-POST-007', 'OB-POST-005', 'OB-POST-004', 'OB-EVT-001', 'OB-EVT-002'];
- const rel = A ? A.acts.filter(a => ids.includes(a.o.obligation_id) && a.kind !== 'na') : [];
  const own = p.ownership;
  return `<h1>Directors &amp; shareholders</h1><p class="lede">Who runs the company and who owns it. Changes are re-checked against the rules automatically.</p>
  ${gov && /^NON-COMPLIANT/.test(gov.variant || '') ? `<div class="banner">${esc(gov.variant.replace(/^NON-COMPLIANT:\s*/, 'Action needed: '))}</div>` : ''}
@@ -496,7 +498,7 @@ VIEWS.people = () => {
  ${ownBar({rows: own.rows.map(r => ({name: r.name, pct: r.percentage})), total: own.total, complete: own.complete})}
  <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Type</th><th>Shares</th><th>Ownership</th><th>Since</th><th></th></tr></thead><tbody>
  ${p.shareholders.map(s => `<tr><td data-l="Name">${esc(s.shareholder_name)}</td><td data-l="Type">${esc(cap(s.shareholder_type))}</td><td data-l="Shares">${s.number_of_shares == null ? '—' : Number(s.number_of_shares).toLocaleString('en-IN')}</td><td data-l="Ownership">${s.shareholding_percentage == null ? '—' : s.shareholding_percentage + '%'}</td><td data-l="Since">${esc(dateS(s.date_of_acquisition))}</td><td><button class="btn sm" data-p2="sh-edit" data-id="${esc(s.id)}">Edit</button> <button class="btn sm ghost" data-p2="sh-del" data-id="${esc(s.id)}">Remove</button></td></tr>`).join('') || '<tr><td colspan="6" class="mute">No shareholders added yet.</td></tr>'}</tbody></table></div></section>
- ${rel.length ? `<section class="sec card"><h2>What directors and shareholders need to do</h2>${X.listOf(rel.sort((x, y) => X.rank(x) - X.rank(y)), '')}</section>` : ''}`;
+ ${window.P3 ? P3.peopleTasks(c, ids) : ''}`;
 };
 function editDirector(id, resign){
  const c = X.CUR(), d = id ? CO[c.id].profile.directors.find(x => x.id === id) : {appointment_date: X.iso(X.TODAY)};
@@ -656,7 +658,7 @@ document.addEventListener('click', async e => {
   else if (a === 'q-cat'){ Q.cat = +t.dataset.i; X.render(); }
   else if (a === 'q-prev'){ Q.cat = Math.max(0, Q.cat - 1); X.render(); }
   else if (a === 'q-goto'){ e.preventDefault(); if (X.$('#dlg').open) X.$('#dlg').close(); Q = {cid: c.id, data: null, cat: 0, goto: t.dataset.q}; location.hash = 'questionnaire'; loadQ(); }
-  else if (a === 'ob'){ const act = X.getA()?.acts.find(x => x.o.obligation_id === t.dataset.ob); if (act) X.openDetail(act); }
+  else if (a === 'ob'){ e.stopImmediatePropagation(); if (window.P3) P3.openObligation(t.dataset.ob); }
   else if (a === 'co-edit') editCompany();
   else if (a === 'co-archive') confirmDel(`Remove ${c.name} from your account? Its records are kept on the server but it will no longer be shown.`, async () => { await api('DELETE', `/api/companies/${c.id}`); X.$('#dlg').close(); X.getS().current = null; await refresh(null, 'Company removed.'); location.hash = 'home'; });
   else if (a === 'fin-edit'){ e.preventDefault(); if (location.hash !== '#company') location.hash = 'company'; editFin(t.dataset.fy); }
@@ -683,4 +685,13 @@ document.addEventListener('click', async e => {
  } catch (x) { X.toast(x.message, 'err'); }
 });
 P2.homeEmpty = homeEmpty;
+/* Shared helpers for site/phase3.js. upload() sends a file as a raw body (no multipart parsing on the server). */
+async function upload(path, blob){
+ const r = await fetch(path, {method: 'POST', headers: {Accept: 'application/json', 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': csrf || ''},
+  body: blob, credentials: 'same-origin', cache: 'no-store'});
+ let j = null; try { j = await r.json(); } catch (e) {}
+ if (!r.ok) throw new ApiError(r.status, j || {error: r.status === 413 ? 'The file is too large.' : `HTTP ${r.status}`});
+ return j;
+}
+const LIB = {api, upload, dlg, inp, sel, formData, errList, CO, refresh, dateS, money, fixLink, reload: id => refresh(id)};
 })();
