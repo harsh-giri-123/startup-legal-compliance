@@ -31,8 +31,9 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  // ---- navigation (Part 14)
  await go('home');
  const labels = qa('#nav a').map(a => a.textContent.replace(/\d+$/, '').trim());
- ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company profile', 'Directors & shareholders', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'My Documents', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
- ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Compliance|Documents', 'navigation group headings');
+ // Phase 4 (Part 10) extended the Phase 3 navigation; the compliance pages keep their names
+ ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
+ ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
 
  // ---- dashboard (Part 4)
  ok(await until(() => text().includes('What Needs Your Attention') && text().includes('Compliance progress')), 'dashboard loads');
@@ -129,7 +130,7 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  ok(await until(() => text().includes('Compliance History') && text().includes('Reopened') && text().includes('Wrong date entered')), 'Compliance History lists who did what and why');
  ok(!RAW.test(text()), 'history shows no internal identifiers' + leak());
  await go('my-documents');
- ok(await until(() => text().includes('evidence.pdf') && text().includes('Templates')), 'My Documents lists uploaded evidence');
+ ok(await until(() => w.location.hash === '#repository' && text().includes('evidence.pdf')), 'My Documents (now the Document Repository) lists uploaded evidence');
 
  // ---- notifications (Part 9) and settings
  ok(!!q('#bell'), 'notification centre link in the sidebar');

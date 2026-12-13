@@ -67,6 +67,31 @@ tests/browser/run_phase3_test.sh                     # end-to-end Phase 3 (headl
 | Tests and acceptance status | `tests/phase3/`, `tests/browser/phase3_test.js`, `docs/phase3/05_test_report.md` |
 | Known limitations / deployment | `docs/phase3/06_known_limitations.md`, `07_deployment_and_migration.md` |
 
+## Phase 4 – Corporate governance and document management
+
+Builds on the Phase 2 directors and shareholders and feeds every change back into Phases 2 and 3:
+- **Directors:** appointment and resignation workflows (never deleted), DIN/KYC status ("Verified" needs a document).
+- **Shareholders:** a share ledger (opening balance, allotments, transfers, classes, ownership as at any date). Percentages are always calculated from the ledger, never typed in.
+- **Meetings and resolutions:** Board meetings, AGMs and EGMs; agenda, attendance, quorum from statutory rules (or "Manual review required"), decisions, resolutions, versioned **DRAFT** minutes, approval and signed copy.
+- **Document Repository and Document Generator:** search, versions and links; 11 templates producing DOCX and PDF drafts. Every template is "Under legal review" until a qualified reviewer approves it, and its output is watermarked.
+- **One corporate event service:** reassessment, a Phase 3 task per record, history and audit.
+
+```bash
+tests/browser/run_phase4_test.sh                     # end-to-end Phase 4 (headless Chromium)
+```
+
+| Deliverable | Where |
+|---|---|
+| Technical assessment | `docs/phase4/00_technical_assessment.md` |
+| Schema | `db/phase4_schema.sql`, `docs/phase4/01_schema.md` |
+| API | `server/api_p4.py`, `docs/phase4/02_api.md` |
+| Corporate events | `server/corporate_events.py`, `server/governance_rules.py`, `docs/phase4/03_corporate_events.md` |
+| Templates and output | `server/doc_templates.py`, `server/docx.py`, `server/pdf.py`, `docs/phase4/04_templates.md` |
+| Registers and meetings | `server/directors.py`, `server/shares.py`, `server/meetings.py`, `server/documents.py` |
+| Frontend | `site/phase4.js` |
+| Tests and acceptance status | `tests/phase4/`, `tests/browser/phase4_test.js`, `docs/phase4/05_test_report.md` |
+| Known limitations / deployment | `docs/phase4/06_known_limitations.md`, `07_deployment_and_migration.md` |
+
 ## Commands (Python 3.10+, standard library only)
 
 ```bash

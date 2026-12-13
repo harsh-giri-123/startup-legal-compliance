@@ -41,6 +41,7 @@ P2.attach = async ctx => {
  const l = local(); S.current = l.current || null; S.admin = !!l.admin;
  Object.assign(X.V, VIEWS);
  if (window.P3) P3.attach(X, LIB);   // Phase 3 compliance management views (site/phase3.js)
+ if (window.P4) P4.attach(X, LIB);   // Phase 4 governance and documents (site/phase4.js)
  const me = await api('GET', '/api/auth/me').catch(() => ({user: null}));
  if (me.user){ P2.user = me.user; csrf = me.csrf; await afterLogin(); }
  drawAccount();

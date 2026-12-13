@@ -272,7 +272,9 @@ def summarise(results):
 def load_company_bundle(con, company_id):
     c = D.row(con, "SELECT * FROM companies WHERE id = ?", (company_id,))
     dirs = D.rows(con, "SELECT * FROM company_directors WHERE company_id = ? ORDER BY appointment_date, created_at", (company_id,))
-    sh = D.rows(con, "SELECT * FROM company_shareholders WHERE company_id = ? ORDER BY created_at", (company_id,))
+    # Phase 4: a shareholder whose recorded holding fell to zero (all shares transferred) is no longer a member
+    sh = D.rows(con, "SELECT * FROM company_shareholders WHERE company_id = ? AND NOT (status = 'active' AND number_of_shares = 0 "
+                     "AND shareholding_percentage = 0) ORDER BY created_at", (company_id,))
     fin = D.rows(con, "SELECT * FROM company_financial_profiles WHERE company_id = ? ORDER BY financial_year", (company_id,))
     return c, dirs, sh, fin
 
@@ -328,7 +330,8 @@ def build_for(con, kb, company_id, answers, as_of):
     c, dirs, sh, fin = load_company_bundle(con, company_id)
     ctx = q_context(c, answers, ownership_complete(sh), as_of)
     vis = [q["id"] for q in q_visible(ctx)]
-    built = build_facts(c, dirs, sh, fin, answers, as_of, set(vis))
+    from .governance_rules import record_events
+    built = build_facts(c, dirs, sh, fin, answers, as_of, set(vis), record_events(con, company_id, as_of))
     return c, built, vis
 
 

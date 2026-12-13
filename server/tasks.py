@@ -50,6 +50,15 @@ EVIDENCE_CATEGORIES = [
     ("financial_statements", "Financial statements"), ("register_extract", "Statutory register extract"),
     ("other", "Other supporting document")]
 EVIDENCE_LABEL = dict(EVIDENCE_CATEGORIES)
+# Phase 4 document types (repository); Phase 3 task evidence keeps the list above as its choices
+EVIDENCE_LABEL.update({
+    "incorporation_certificate": "Certificate of Incorporation", "moa_aoa": "Memorandum / Articles of Association",
+    "pan_tan": "PAN / TAN records", "director_appointment": "Director appointment documents", "director_resignation": "Resignation letter",
+    "director_consent": "Director consent (DIR-2)", "din_kyc": "DIN / KYC records", "share_allotment": "Share allotment records",
+    "share_transfer": "Share transfer records", "register_of_members": "Register of members", "meeting_notice": "Meeting notice",
+    "agenda": "Agenda", "attendance": "Attendance record", "audit_report": "Audit report"})
+# documents attached to a task directly, or linked to it from the repository
+TASK_DOCS = "(e.task_id = t.id OR e.id IN (SELECT document_id FROM document_links WHERE record_type = 'task' AND record_id = t.id))"
 EVIDENCE_DEFAULTS = {
     "OB-POST-001": ["board_minutes"], "OB-ANN-001": ["board_minutes"], "OB-ANN-002": ["board_minutes"],
     "OB-POST-002": ["auditor_appointment", "filing_acknowledgement"], "OB-ANN-011": ["auditor_appointment", "filing_acknowledgement"],
@@ -78,6 +87,8 @@ class Ctx:
         self.status = {r["legal_obligation_id"]: r for r in D.rows(
             con, "SELECT * FROM company_obligations WHERE assessment_id = ?", (self.assessment["id"],))} if self.assessment else {}
         self.directors = D.rows(con, "SELECT * FROM company_directors WHERE company_id = ? AND status != 'removed'", (company_id,))
+        self.meetings = D.rows(con, "SELECT meeting_type, meeting_date, financial_year FROM meetings WHERE company_id = ? AND status = 'held' "
+                                    "AND meeting_date <= ?", (company_id, as_of.isoformat()))
         self.records = {(r["legal_obligation_id"], r["cycle_key"]): r for r in D.rows(
             con, "SELECT * FROM compliance_records WHERE company_id = ?", (company_id,))}
         self.tasks = {(t["legal_obligation_id"], t["period_key"]): t for t in D.rows(
@@ -92,7 +103,13 @@ class Ctx:
         if t and t["status"] == "completed":
             return t["completed_on"]
         r = self.records.get((oid, key))
-        return r["completed_on"] if r else None
+        if r:
+            return r["completed_on"]
+        if oid == "OB-ANN-002":   # Phase 4: an AGM recorded as held in Meetings gives the actual AGM date (the task itself stays open)
+            fl = fy_label(self.ffe) if key == "first" and self.ffe else key
+            m = [x["meeting_date"] for x in self.meetings if x["meeting_type"] == "agm" and x["financial_year"] == fl]
+            return min(m) if m else None
+        return None
 
     def user_anchors(self, oid, key):
         t = self.tasks.get((oid, key))
@@ -262,6 +279,7 @@ def _board_meetings(ctx, o, st):
     dates = [t["completed_on"] for (k, _), t in ctx.tasks.items() if k in ("OB-ANN-001", "OB-POST-001") and t["status"] == "completed"
              and t["completed_on"] and t["completion_source"] != "questionnaire"]
     dates += [r["completed_on"] for (k, _), r in ctx.records.items() if k in ("OB-ANN-001", "OB-POST-001") and r["source"] != "questionnaire"]
+    dates += [m["meeting_date"] for m in ctx.meetings if m["meeting_type"] == "board"]   # Phase 4: board meetings recorded as held
     last = max(dates) if dates else None
     if last:
         key = f"after-{last}"
@@ -306,6 +324,16 @@ def _events(ctx, o):
                                  trigger_event="DIRECTOR_RESIGNED", trigger_event_id=d["id"], closable=True, anchors=anchors))
         if out:
             return out
+    # Phase 4: one task per recorded allotment / transfer / resolution, with dates taken from the record
+    from .governance_rules import record_task_specs
+    evs = ctx.kb.deps[oid]["events"]
+    for r in record_task_specs(ctx.con, ctx.c["id"], evs, window_start, ctx.as_of):
+        anchors = {**ctx.user_anchors(oid, r["key"]), **r["anchors"]}
+        out.append(_spec(oid, r["key"], "event", [svc.step(rid, anchors) for rid in o["deadline_rule_ids"]],
+                         fy=fy_label(dt.date.fromisoformat(r["date"])), label=r["label"],
+                         trigger_event=",".join(sorted(set(r["codes"]) & set(evs))), trigger_event_id=r["id"], closable=True, anchors=anchors))
+    if out:
+        return out
     fl = fy_label(ctx.as_of)
     key = f"evt-{fl}"
     anchors = ctx.user_anchors(oid, key)
@@ -574,7 +602,8 @@ def list_tasks(con, kb, user, company, filters=None, today=None):
     rows = D.rows(con, "SELECT * FROM compliance_tasks WHERE company_id = ? ORDER BY statutory_due_date IS NULL, statutory_due_date, task_title",
                   (company["id"],))
     users, dirs = _names(con, company)
-    ev = {r["task_id"]: r["n"] for r in D.rows(con, "SELECT task_id, COUNT(*) AS n FROM evidence WHERE company_id = ? AND deleted_at IS NULL GROUP BY task_id", (company["id"],))}
+    ev = {r["tid"]: r["n"] for r in D.rows(con, "SELECT t.id AS tid, COUNT(*) AS n FROM compliance_tasks t JOIN evidence e ON " + TASK_DOCS +
+                                               " WHERE t.company_id = ? AND e.deleted_at IS NULL AND e.superseded_at IS NULL GROUP BY t.id", (company["id"],))}
     out = [summary_row(t, today, users, dirs, ev) for t in rows]
 
     def keep(r):
@@ -658,15 +687,15 @@ def task_detail(con, kb, user, company, task_id, today=None):
     fc = kb.founder_copy(o["obligation_id"])
     st = D.row(con, "SELECT * FROM company_obligations WHERE assessment_id = ? AND legal_obligation_id = ?",
                (t["applicability_assessment_id"], t["legal_obligation_id"])) if t["applicability_assessment_id"] else None
-    ev = D.rows(con, "SELECT e.*, u.name AS uploader FROM evidence e LEFT JOIN users u ON u.id = e.uploaded_by WHERE e.task_id = ? "
-                     "ORDER BY e.uploaded_at DESC", (t["id"],))
+    ev = D.rows(con, "SELECT e.*, u.name AS uploader FROM compliance_tasks t JOIN evidence e ON " + TASK_DOCS +
+                     " LEFT JOIN users u ON u.id = e.uploaded_by WHERE t.id = ? ORDER BY e.uploaded_at DESC", (t["id"],))
     notes = D.rows(con, "SELECT n.id, n.note, n.created_at, u.name AS author FROM task_notes n LEFT JOIN users u ON u.id = n.user_id "
                         "WHERE n.task_id = ? ORDER BY n.created_at DESC", (t["id"],))
     hist = task_history(con, company, t["id"])
     dj = D.jload(t["deadline_json"]) or {}
     steps = dj.get("steps", [])
     cats = D.jload(t["evidence_categories"]) or []
-    active_ev = [e for e in ev if not e["deleted_at"]]
+    active_ev = [e for e in ev if not e["deleted_at"] and not e["superseded_at"]]
     missing = [] if t["evidence_policy"] != "required" or any(e["document_category"] in cats for e in active_ev) else \
         [EVIDENCE_LABEL[c] for c in cats]
     pen = [kb.penalties[p] for p in o["penalty_ids"] if p in kb.penalties]
@@ -697,7 +726,8 @@ def task_detail(con, kb, user, company, task_id, today=None):
                           "category": e["document_category"], "category_label": EVIDENCE_LABEL.get(e["document_category"], e["document_category"]),
                           "description": e["description"], "uploaded_at": e["uploaded_at"], "uploader": e["uploader"],
                           "verification_status": e["verification_status"], "is_sample": bool(e["is_sample"]),
-                          "deleted_at": e["deleted_at"], "replaces_id": e["replaces_id"]} for e in ev],
+                          "deleted_at": e["deleted_at"], "replaces_id": e["replaces_id"], "superseded_at": e["superseded_at"],
+                          "version": e["version_no"], "title": e["title"]} for e in ev],
             "evidence_requirement": {"policy": t["evidence_policy"], "categories": [{"value": c, "label": EVIDENCE_LABEL[c]} for c in cats],
                                      "missing": missing},
             "notes": notes, "history": hist, "filing_reference": t["filing_reference"],
@@ -821,7 +851,8 @@ def complete(con, kb, user, company, task_id, data, ip=None):
             raise S.ValidationError({"status": "This task is already closed."})
         cats = D.jload(t["evidence_categories"]) or []
         if t["evidence_policy"] == "required":
-            have = {r["document_category"] for r in D.rows(con, "SELECT document_category FROM evidence WHERE task_id = ? AND deleted_at IS NULL", (t["id"],))}
+            have = {r["document_category"] for r in D.rows(con, "SELECT e.document_category FROM compliance_tasks t JOIN evidence e ON " + TASK_DOCS +
+                                                               " WHERE t.id = ? AND e.deleted_at IS NULL AND e.superseded_at IS NULL", (t["id"],))}
             if not have & set(cats):
                 raise S.ValidationError({"evidence": "Upload one of these before completing: " + "; ".join(EVIDENCE_LABEL[c] for c in cats) + "."})
         _write(con, t, {"status": "completed", "completed_on": on, "completed_at": D.now(), "completed_by": user["id"],

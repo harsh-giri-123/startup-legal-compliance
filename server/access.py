@@ -6,6 +6,7 @@ Every company belongs to an organisation. A user's access role in that organisat
   compliance_manager  company data, all tasks, assignment, evidence, verification
   director            view everything; update tasks assigned to them; add notes; upload evidence to their tasks
   contributor         same as director ("other authorised users")
+  read_only           view only: no changes, no notes, no uploads (Phase 4)
 
 The role is always read from the database for the company being accessed: nothing the browser sends is trusted.
 """
@@ -14,18 +15,24 @@ from __future__ import annotations
 from . import db as D
 from . import security as S
 
-ROLES = ["administrator", "compliance_manager", "director", "contributor"]
+ROLES = ["administrator", "compliance_manager", "director", "contributor", "read_only"]
 ROLE_LABEL = {"administrator": "Company administrator", "compliance_manager": "Compliance manager",
-              "director": "Director", "contributor": "Other authorised user"}
+              "director": "Director", "contributor": "Other authorised user", "read_only": "Read-only user"}
+MANAGERS = {"administrator", "compliance_manager"}
 
 PERMS = {
     "company.edit": {"administrator", "compliance_manager"},
     "members.manage": {"administrator"},
     "task.manage": {"administrator", "compliance_manager"},           # any task: status, assignment, evidence rules
     "task.update_assigned": {"administrator", "compliance_manager", "director", "contributor"},
-    "task.note": set(ROLES),
+    "task.note": {"administrator", "compliance_manager", "director", "contributor"},
     "evidence.verify": {"administrator", "compliance_manager"},
     "view": set(ROLES),
+    # Phase 4
+    "governance.manage": MANAGERS,         # directors, shareholders, share transactions, meetings, resolutions
+    "minutes.approve": MANAGERS,
+    "documents.manage": MANAGERS,          # repository uploads, versions, links, generator
+    "governance.comment": {"administrator", "compliance_manager", "director", "contributor"},
 }
 
 

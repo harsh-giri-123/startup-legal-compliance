@@ -28,8 +28,9 @@ def _d(s):
 
 
 class FactBuilder:
-    def __init__(self, company, directors, shareholders, financials, answers, as_of: dt.date):
+    def __init__(self, company, directors, shareholders, financials, answers, as_of: dt.date, record_events=None):
         self.c, self.as_of = company, as_of
+        self.record_events = record_events or []     # Phase 4: effective corporate records (allotments, transfers, resolutions)
         self.dirs = [d for d in directors if d["status"] != "removed"]
         self.active = [d for d in self.dirs if d["status"] == "active"]
         self.sh = [s for s in shareholders if s["status"] == "active"]
@@ -248,9 +249,11 @@ class FactBuilder:
                 self.ev("DIRECTOR_APPOINTED", True, f"records:director appointed {ap.isoformat()}")
             if d["status"] == "resigned" and ce and ce >= fs:
                 self.ev("DIRECTOR_RESIGNED", True, f"records:director resigned {ce.isoformat()}")
+        for r in self.record_events:   # same event codes as the questionnaire; the decision trees are unchanged
+            self.ev(r["code"], True, r["source"])
         self.facts["events"] = sorted(self.events)
         return self
 
 
-def build_facts(company, directors, shareholders, financials, answers, as_of, visible_ids):
-    return FactBuilder(company, directors, shareholders, financials, answers, as_of).build(visible_ids)
+def build_facts(company, directors, shareholders, financials, answers, as_of, visible_ids, record_events=None):
+    return FactBuilder(company, directors, shareholders, financials, answers, as_of, record_events).build(visible_ids)

@@ -11,7 +11,76 @@ import uuid
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA = os.path.join(ROOT, "db", "phase2_schema.sql")
 SCHEMA_P3 = os.path.join(ROOT, "db", "phase3_schema.sql")
-SCHEMA_VERSION = 2   # 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles)
+SCHEMA_P4 = os.path.join(ROOT, "db", "phase4_schema.sql")
+SCHEMA_VERSION = 3   # 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents)
+
+# Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
+EVIDENCE_V4 = """CREATE TABLE evidence_v4 (
+  id                   TEXT PRIMARY KEY,
+  company_id           TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  task_id              TEXT REFERENCES compliance_tasks(id) ON DELETE SET NULL,
+  file_name            TEXT NOT NULL,
+  file_type            TEXT NOT NULL CHECK (file_type IN ('pdf','docx','xlsx','jpg','png')),
+  file_size            INTEGER NOT NULL,
+  sha256               TEXT NOT NULL,
+  storage_reference    TEXT NOT NULL UNIQUE,
+  document_category    TEXT NOT NULL,
+  description          TEXT,
+  uploaded_by          TEXT REFERENCES users(id) ON DELETE SET NULL,
+  uploaded_at          TEXT NOT NULL,
+  verification_status  TEXT NOT NULL DEFAULT 'not_verified' CHECK (verification_status IN ('not_verified','verified','rejected')),
+  verified_by          TEXT REFERENCES users(id) ON DELETE SET NULL,
+  is_sample            INTEGER NOT NULL DEFAULT 0 CHECK (is_sample IN (0,1)),
+  replaces_id          TEXT REFERENCES evidence_v4(id) ON DELETE SET NULL,
+  deleted_at           TEXT,
+  deleted_by           TEXT REFERENCES users(id) ON DELETE SET NULL,
+  title                TEXT,
+  repo_category        TEXT,
+  version_no           INTEGER NOT NULL DEFAULT 1,
+  root_id              TEXT,
+  superseded_at        TEXT,
+  source               TEXT NOT NULL DEFAULT 'upload' CHECK (source IN ('upload','generated','sample')),
+  generated_id         TEXT
+)"""
+EVIDENCE_COLS = ("id, company_id, task_id, file_name, file_type, file_size, sha256, storage_reference, document_category, description, "
+                 "uploaded_by, uploaded_at, verification_status, verified_by, is_sample, replaces_id, deleted_at, deleted_by")
+DIRECTOR_COLS = {"phone": "TEXT", "director_category": "TEXT", "executive_status": "TEXT", "is_nominee": "INTEGER",
+                 "nominee_of": "TEXT", "din_status": "TEXT", "kyc_status": "TEXT", "kyc_updated_on": "TEXT", "notes": "TEXT"}
+SHAREHOLDER_COLS = {"email": "TEXT", "phone": "TEXT", "address": "TEXT", "holder_category": "TEXT", "is_sample_party": "INTEGER"}
+
+
+def _upgrade_evidence(con):
+    cols = {r["name"]: r for r in con.execute("PRAGMA table_info(evidence)")}
+    if "root_id" in cols:
+        return
+    con.execute("PRAGMA foreign_keys = OFF")
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            con.execute(EVIDENCE_V4)
+            con.execute(f"INSERT INTO evidence_v4 ({EVIDENCE_COLS}, root_id, source) SELECT {EVIDENCE_COLS}, id, "
+                        f"CASE WHEN is_sample = 1 THEN 'sample' ELSE 'upload' END FROM evidence")
+            con.execute("DROP TABLE evidence")
+            con.execute("ALTER TABLE evidence_v4 RENAME TO evidence")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_evidence_task ON evidence(task_id)")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_evidence_company ON evidence(company_id)")
+            # only the rebuilt table and tables pointing at it: an unrelated old row must not block the upgrade
+            tables = ["evidence"] + [t["name"] for t in con.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+                                     if any(fk["table"] == "evidence" for fk in con.execute(f"PRAGMA foreign_key_list('{t['name']}')"))]
+            bad = [r for t in tables for r in con.execute(f"PRAGMA foreign_key_check('{t}')").fetchall()]
+            if bad:
+                raise RuntimeError(f"foreign key check failed after the evidence upgrade: {len(bad)} rows")
+            # replaced files were deleted before Phase 4; keep the chain readable
+            for r in con.execute("SELECT id, replaces_id FROM evidence WHERE replaces_id IS NOT NULL ORDER BY uploaded_at").fetchall():
+                root = con.execute("SELECT root_id, version_no FROM evidence WHERE id = ?", (r["replaces_id"],)).fetchone()
+                if root:
+                    con.execute("UPDATE evidence SET root_id = ?, version_no = ? WHERE id = ?", (root["root_id"], root["version_no"] + 1, r["id"]))
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        con.execute("COMMIT")
+    finally:
+        con.execute("PRAGMA foreign_keys = ON")
 
 
 def now() -> str:
@@ -64,7 +133,16 @@ def migrate(path: str, kb) -> None:
         for schema in (SCHEMA, SCHEMA_P3):
             with open(schema, encoding="utf-8") as f:
                 con.executescript(f.read())
+        _upgrade_evidence(con)
+        with open(SCHEMA_P4, encoding="utf-8") as f:
+            con.executescript(f.read())
         with transaction(con):
+            # Phase 4: extra director and shareholder details on the existing tables (no second register)
+            for table, extra in (("company_directors", DIRECTOR_COLS), ("company_shareholders", SHAREHOLDER_COLS)):
+                have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+                for col, typ in extra.items():
+                    if col not in have:
+                        con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
             # Phase 3: access role per organisation membership (existing owners become administrators)
             cols = {r["name"] for r in con.execute("PRAGMA table_info(organisation_members)")}
             if "access_role" not in cols:

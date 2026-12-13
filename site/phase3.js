@@ -63,6 +63,7 @@ function need(d, slot, key, path, pick = x => x){
   .finally(() => { d[slot + 'Loading'] = null; X.render(); });
  return undefined;
 }
+P3.invalidate = cid => invalidate(cid);
 function invalidate(cid){ const d = C[cid]; if (!d) return; for (const k of Object.keys(d)) if (!['task', 'cal'].includes(k)) delete d[k]; d.task = {}; d.cal = {}; }
 async function after(cid, msg){ invalidate(cid); if (msg) X.toast(msg, 'ok'); await loadUnread(); X.render(); }
 function opts(c){
@@ -72,7 +73,7 @@ function opts(c){
 
 /* ---------------- formatting ---------------- */
 const esc = v => X.esc(v);
-const dS = s => s ? X.fmtS(X.pd(s.slice(0, 10))) : '—';
+const dS = s => { if (!s) return '—'; s = String(s); if (s.length > 10 && s.includes('T')) { const d = new Date(s); if (!isNaN(d)) s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; } return X.fmtS(X.pd(s.slice(0, 10))); };   // timestamps are UTC: show the local date
 const dL = s => s ? X.fmt(X.pd(s.slice(0, 10))) : '—';
 const ago = s => { if (!s) return ''; if (s.length <= 10) return dS(s); const t = new Date(s); return isNaN(t) ? dS(s) : `${X.fmtS(t)} ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
 const daysTo = s => Math.round((X.pd(s) - X.TODAY) / 864e5);
@@ -98,7 +99,7 @@ const priPill = r => `<span class="pill ${PRI[r.priority] ?? ''}">${esc(r.priori
 const sub = r => [r.period_label, r.assignee ? `Assigned to ${r.assignee}` : null].filter(Boolean).join(' · ');
 const taskRow = (r, opt = {}) => `<li class="row"><span class="dot ${dot(r)}"></span><div><div class="t"><a href="#task/${esc(r.id)}" class="tl">${esc(r.title)}</a>${r.is_simulated ? ' <span class="pill">Simulated</span>' : ''}</div><div class="s">${esc(sub(r) || r.category_label)}</div></div>
  <span class="due ${dot(r)}">${esc(dueText(r))}</span><span class="acts"><a class="btn sm" href="#task/${esc(r.id)}">View Details</a>${opt.update && r.status !== 'completed' && r.status !== 'not_required' && r.authority === 'authoritative' ? ` <button class="btn sm" data-p3="status" data-id="${esc(r.id)}" data-st="${esc(r.status)}">Update Status</button>` : ''}</span></li>`;
-const taskList = (arr, empty, opt) => arr?.length ? `<ul class="list">${arr.map(r => taskRow(r, opt)).join('')}</ul>` : `<p class="empty">${esc(empty)}</p>`;
+const taskList = P3.taskList = (arr, empty, opt) => arr?.length ? `<ul class="list">${arr.map(r => taskRow(r, opt)).join('')}</ul>` : `<p class="empty">${esc(empty)}</p>`;
 const fsel = (name, label, options, val, all = 'All') => `<label>${esc(label)}<select data-p3f="${name}"><option value="">${esc(all)}</option>${options.map(o => `<option value="${esc(o.value)}" ${String(val ?? '') === String(o.value) ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}</select></label>`;
 function filterBar(scope, o, withCompany){
  const f = F[scope], S = X.getS();
@@ -175,7 +176,7 @@ VIEWS.task = () => {
  const comp = t.completion, verified = comp.verification_status === 'professionally_verified';
  const anchors = t.deadline.enterable_anchors || [];
  const anchorLabel = a => t.deadline.steps.find(s => s.anchor === a)?.anchor_label || 'the event date';
- const ev = t.evidence.filter(e => !e.deleted_at), req = t.evidence_requirement;
+ const ev = t.evidence.filter(e => !e.deleted_at && !e.superseded_at), req = t.evidence_requirement;
  return `<p class="crumb"><a href="#compliance">← My Compliance</a></p>
  <h1>${esc(r.title)}</h1><p class="lede">${esc(t.description || '')}</p>
  <div class="pills">${statusPill(r)} ${priPill(r)} <span class="pill">${esc(r.category_label)}</span>${r.is_simulated ? ' <span class="pill">Simulated (sample data)</span>' : ''}</div>
@@ -222,7 +223,7 @@ VIEWS.task = () => {
     <a class="btn sm" href="/api/companies/${esc(c.id)}/evidence/${esc(e.id)}/download">Download</a>
     ${pm.can_update || pm.can_manage ? `<button class="btn sm ghost" data-p3="ev-edit" data-id="${esc(e.id)}">Edit</button><button class="btn sm ghost" data-p3="ev-replace" data-id="${esc(e.id)}" data-cat="${esc(e.category)}">Replace</button><button class="btn sm ghost" data-p3="ev-del" data-id="${esc(e.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No documents uploaded for this task.</p>'}
   ${(pm.can_update || pm.can_manage) && r.status !== 'not_required' ? uploadForm(r.id, req) : ''}
-  ${t.evidence.some(e => e.deleted_at) ? `<p class="sm mute">${t.evidence.filter(e => e.deleted_at).length} deleted or replaced file${t.evidence.filter(e => e.deleted_at).length === 1 ? '' : 's'} kept in the activity history.</p>` : ''}</section>
+  ${t.evidence.some(e => e.deleted_at || e.superseded_at) ? `<p class="sm mute">${t.evidence.filter(e => e.deleted_at || e.superseded_at).length} deleted or replaced file${t.evidence.filter(e => e.deleted_at || e.superseded_at).length === 1 ? '' : 's'} kept in the history.</p>` : ''}</section>
 
  <section class="card sec"><details><summary><h2 style="display:inline">Legal Details</h2></summary>${legal(t)}</details></section>
 

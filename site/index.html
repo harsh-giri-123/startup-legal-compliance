@@ -34,7 +34,7 @@ button,input,select{font:inherit;color:inherit}
 .brand i svg{stroke:var(--surf)}
 .co{display:grid;gap:6px;padding:0 6px}
 .co label{font-size:13px;color:var(--mute)}
-select,input[type=text],input[type=date],input[type=number]{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px;width:100%}
+select,input[type=text],input[type=search],input[type=date],input[type=number]{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px;width:100%}
 nav h4{font-size:12px;font-weight:500;color:var(--mute);margin:14px 10px 6px;letter-spacing:.02em}
 nav a{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;text-decoration:none;font-size:15px;color:var(--mute);min-height:38px}
 nav a:hover{background:var(--surf2);color:var(--ink)}
@@ -227,6 +227,20 @@ input[type=file]{font-size:14px;padding:8px 0}
 @media(max-width:980px){.calgrid{grid-template-columns:minmax(0,1fr)}.year{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.sum4{grid-template-columns:repeat(2,minmax(0,1fr))}.bell{width:max-content;padding:4px 0}.bell .n{margin-left:2px}.bell span:not(.n){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
 @media(max-width:600px){.month .chipev{font-size:0;height:6px;padding:0;border-left-width:0}.cell{min-height:44px}.monthlist{display:block;margin-top:12px}.year{grid-template-columns:minmax(0,1fr)}.row .acts{grid-column:2/4;justify-content:flex-start}td.acts{justify-content:flex-start}.sum4{grid-template-columns:repeat(2,minmax(0,1fr))}.sum4 .stat{flex-direction:column;gap:8px}}
+/* Phase 4: governance and documents */
+.p4kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 20px;margin:4px 0 10px}
+.p4kv dt{color:var(--mute);font-size:13px}.p4kv dd{margin:2px 0 0;font-size:14px;overflow-wrap:anywhere}
+.p4agenda{margin:4px 0 0;padding-left:22px}.p4agenda>li{padding:10px 0;border-bottom:1px solid var(--line)}.p4agenda>li:last-child{border-bottom:0}
+.p4agenda .sech{margin:0;align-items:flex-start;gap:10px}.p4agenda p{margin:4px 0}
+pre.minutes{white-space:pre-wrap;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--surf2);border:1px solid var(--line);border-radius:10px;padding:14px;max-height:520px;overflow:auto;margin:6px 0}
+textarea.mono{font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.catchips{margin:6px 0 10px;flex-wrap:wrap}.catchips .chip b{font-weight:600;margin-left:4px;color:var(--mute)}.catchips .chip.on b{color:inherit}
+td.num{text-align:right;font-variant-numeric:tabular-nums}tr.tot td{border-top:2px solid var(--line)}
+.prow{margin-bottom:-6px}.hist{padding:8px 0 14px;border-bottom:1px solid var(--line)}.hist:last-child{border-bottom:0}.hist h3{margin:6px 0 2px}
+table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
+.acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.sech .seg{flex-wrap:wrap}
+@media (max-width:700px){td.num{text-align:left}.p4kv{grid-template-columns:1fr 1fr}.acts{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -247,8 +261,9 @@ input[type=file]{font-size:14px;padding:8px 0}
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
-<script src="phase2.js?v=3e89b54596"></script>
-<script src="phase3.js?v=366a22890c"></script>
-<script src="app.js?v=e5985b7292"></script>
+<script src="phase2.js?v=93b722359e"></script>
+<script src="phase3.js?v=bc86f3d006"></script>
+<script src="phase4.js?v=305e7a2fe1"></script>
+<script src="app.js?v=7fb4e11540"></script>
 </body>
 </html>

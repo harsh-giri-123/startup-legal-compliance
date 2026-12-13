@@ -409,9 +409,17 @@ def save_shareholder(con, kb, user, company_id, data, sid=None, ip=None):
     f = _shareholder_fields(data, e)
     if e:
         raise S.ValidationError(e)
+    from . import shares as SH
+    ledger = SH.has_ledger(con, company_id)
+    if ledger:   # Phase 4: holdings come from the share ledger; the profile can still edit the name, type and date
+        SH.guard_profile_edit(con, company_id, data, sid)
     with D.transaction(con):
         if sid:
-            _child(con, "company_shareholders", company_id, sid)
+            old = _child(con, "company_shareholders", company_id, sid)
+            if ledger:
+                f["number_of_shares"], f["shareholding_percentage"] = old["number_of_shares"], old["shareholding_percentage"]
+        elif ledger:
+            f["number_of_shares"], f["shareholding_percentage"] = 0, 0
         _check_ownership(con, company_id, exclude_id=sid, adding=f["shareholding_percentage"])
         if sid:
             con.execute(f"UPDATE company_shareholders SET {', '.join(k + ' = ?' for k in f)}, updated_at = ? WHERE id = ?",
@@ -427,6 +435,9 @@ def remove_shareholder(con, kb, user, company_id, sid, ip=None):
     c = editable(con, user, company_id)
     with D.transaction(con):
         old = _child(con, "company_shareholders", company_id, sid)
+        from . import shares as SH
+        if SH.has_ledger(con, company_id) and (old["number_of_shares"] or 0) > 0:
+            raise S.ValidationError({"shareholder": "This shareholder still holds shares in the share register. Record a transfer first."})
         con.execute("UPDATE company_shareholders SET status = 'removed', updated_at = ? WHERE id = ?", (D.now(), sid))
         D.audit(con, user["id"], company_id, "shareholder.removed", "shareholder", sid, {"name": old["shareholder_name"]}, ip)
         ra = reassess(con, kb, c, user["id"], f"Shareholder removed: {old['shareholder_name']}", ip)

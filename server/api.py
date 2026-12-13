@@ -653,3 +653,4 @@ def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, work
 
 
 from . import api_p3  # noqa: E402,F401  (registers the Phase 3 routes)
+from . import api_p4  # noqa: E402,F401  (registers the Phase 4 routes)
