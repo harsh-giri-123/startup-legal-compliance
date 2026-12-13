@@ -514,7 +514,7 @@ def main():
         json.dump({k: v for k, v in val.items() if k != "test_log"}, f, ensure_ascii=False, indent=2)
     # site data: knowledge base + pre-evaluated sample profiles for the explorer
     with open(out("site", "kb.json"), "w", encoding="utf-8") as f:
-        json.dump({k: kb[k] for k in ("meta", "sources", "rules", "thresholds", "deadline_rules", "amendments", "obligations", "forms", "penalties", "validation")},
+        json.dump({k: kb[k] for k in ("meta", "sources", "rules", "thresholds", "deadline_rules", "amendments", "obligations", "forms", "penalties", "validation", "review_history")},
                   f, ensure_ascii=False, separators=(",", ":"))
     m = val["metrics"]
     print(json.dumps(m, indent=1))
