@@ -20,8 +20,9 @@ let KB = null;
 const KEY = 'lot.v1';
 let S = { companies: [], directors: [], shareholders: [], meetings: [], documents: [], current: null, done: {}, admin: false };
 let SEED = null;   // sample-data seed service (seed.js), created at boot
+const P2 = window.P2 || {on: false};   // Phase 2 account mode (phase2.js); off on static deployments
 const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); if (v && v.companies) S = v; } catch (e) {} };
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const save = () => { if (P2.on) return P2.saveLocal(S); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 /* Appearance: 'system' follows the device; 'light'/'dark' override it. Kept apart from company data. */
 const THEME_KEY = 'lot.theme';
 const getTheme = () => { try { const t = localStorage.getItem(THEME_KEY); return t === 'light' || t === 'dark' ? t : 'system'; } catch (e) { return 'system'; } };
@@ -128,7 +129,7 @@ function friendlyReview(r){
 }
 
 /* ---------------- activity builder ---------------- */
-const doneMap = c => (S.done[c.id] ||= {});
+const doneMap = c => c.account ? (c.doneMap ||= {}) : (S.done[c.id] ||= {});   // account mode: server compliance records
 const isDone = (c,k) => !!doneMap(c)[k];
 const firstAgmDone = c => c.firstAgmDone || isDone(c, 'OB-ANN-002|first');
 const fyLabel = fe => `${fe.getFullYear()-1}-${String(fe.getFullYear() % 100).padStart(2,'0')}`;
@@ -202,11 +203,13 @@ function schedule(c, o, r){
 
 function activities(c){
  const f = facts(c), acts = [];
- let small = null; try { small = D.is_small_company(f, TODAY); } catch (e) {}
+ let small = null; if (c.account) small = c.small ?? null; else try { small = D.is_small_company(f, TODAY); } catch (e) {}
  for (const o of KB.obligations){
-  const r = evaluate(o, f, TODAY);
+  // Account mode: applicability comes only from the server's rules engine. Local mode: Phase 1 port below.
+  const r = c.account ? P2.result(c, o) : evaluate(o, f, TODAY);
   const copy = FOUNDER_COPY[o.obligation_id] || [o.obligation_name, o.plain_summary, ''];
   const a = {o, r, title: copy[0], why: copy[1], next: copy[2]};
+  if (c.account){ const k = P2.kind(c, o, r); if (k){ Object.assign(a, k); acts.push(a); continue; } Object.assign(a, schedule(c, o, r)); acts.push(a); continue; }
   if (r.out === 'NOT_APPLICABLE' || r.out === 'NOT_TRIGGERED'){ if (!c.inc && o.product_status === 'In Scope' && r.out === 'NOT_TRIGGERED' && !['Event-based'].includes(o.category)) { Object.assign(a, {kind:'after', key:`${o.obligation_id}|after`}); acts.push(a); continue; } Object.assign(a, {kind:'na', key:`${o.obligation_id}|na`}); acts.push(a); continue; }
   if (r.out === 'OUT_OF_SCOPE'){ Object.assign(a, {kind:'oos', key:`${o.obligation_id}|oos`}); acts.push(a); continue; }
   if (r.out === 'REVIEW_REQUIRED' && c.inc){ Object.assign(a, {kind:'review', key:`${o.obligation_id}|review`, reviewText: friendlyReview(r)}); acts.push(a); continue; }
@@ -215,7 +218,8 @@ function activities(c){
   acts.push(a);
  }
  for (const a of acts){
-  a.done = isDone(c, a.key) ? pd(doneMap(c)[a.key]) : null;
+  a.doneKey = isDone(c, a.key) ? a.key : c.account && isDone(c, a.o.obligation_id + '|once') && a.kind === 'dated' && !a.cycle ? a.o.obligation_id + '|once' : null;
+  a.done = a.doneKey ? pd(doneMap(c)[a.doneKey]) : null;
   if (a.done) a.status = 'done';
   else if (a.kind === 'dated'){ const n = days(a.due); a.status = n < 0 ? (a.due < FY_START ? 'confirm' : 'over') : n <= 14 ? 'soon' : n <= 30 ? 'month' : 'later'; }
   else a.status = a.kind;
@@ -226,8 +230,8 @@ function activities(c){
 /* Dates that fell before the current financial year are shown as "confirm this was done", not as fresh alarms:
    an established company signing up has usually completed them. Presentation only: the due date itself is unchanged. */
 const FY_START = new Date(TODAY.getMonth() <= 2 ? TODAY.getFullYear() - 1 : TODAY.getFullYear(), 3, 1);
-const ATTN = ['over','soon','month','event','step','confirm'];
-const rank = a => ({over:0, soon:1, month:2, event:3, step:4, confirm:5, review:6, later:7}[a.status] ?? 9);
+const ATTN = ['over','soon','month','event','step','confirm','info'];
+const rank = a => ({over:0, soon:1, month:2, info:3, event:4, step:5, confirm:6, review:7, later:8}[a.status] ?? 9);
 
 /* ---------------- UI helpers ---------------- */
 const ICON = {home:'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z', building:'M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20',
@@ -243,16 +247,16 @@ function whenText(a){
  if (a.status === 'done') return `Done on ${fmt(a.done)}${CUR()?.sample ? ' (simulated)' : ''}.`;
  if (a.kind === 'dated' && a.due){ const n = days(a.due); return `By ${fmt(a.due)}${n < 0 ? `. This is overdue by ${-n} day${n === -1 ? '' : 's'}` : n === 0 ? ', which is today' : ` (${n} day${n === 1 ? '' : 's'} from now)`}.`; }
  return {event: 'Only when the event happens. A short time limit then applies, usually 15 to 30 days. The exact rule is in the legal details below.', step: 'Before you incorporate. The exact timing is in the legal details below.', ongoing: 'All the time. This is a standing responsibility, not a one-off task.',
-  review: 'It depends on details we don\'t have yet. Your CA or CS can confirm.', after: 'After your company is incorporated.', oos: 'Outside what we cover today. Ask a professional.',
+  review: 'It depends on details we don\'t have yet. Your CA or CS can confirm.', info: 'We need a little more information before we can tell. See below.', cond: 'Only if the event described below happens. Nothing to do until then.', after: 'After your company is incorporated.', oos: 'Outside what we cover today. Ask a professional.',
   na: 'It does not apply to your company right now.'}[a.kind] || 'See the legal details below.';
 }
 function dueText(a){
  if (a.status === 'done') return `${CUR()?.sample ? 'Simulated · done' : 'Done'} ${fmtS(a.done)}`;
  if (a.kind === 'dated'){ const n = days(a.due); const pre = a.beforeAgm ? 'Before AGM · ' : a.calc?.afterAgm ? 'By ' : '';
   return n < 0 ? (a.status === 'confirm' ? `Confirm done · was due ${fmtS(a.due)}` : `Overdue · ${fmtS(a.due)}`) : n === 0 ? 'Due today' : n <= 14 ? `${pre}${fmtS(a.due)} · ${n} day${n === 1 ? '' : 's'}` : `${pre}${fmtS(a.due)}`; }
- return {event:'When it happens', step:'Next step', review:'Ask a professional', ongoing:'Ongoing', after:'After incorporation', oos:'Professional help', na:'Not required'}[a.kind] || '';
+ return {event:'When it happens', step:'Next step', review:'Ask a professional', info:'Information needed', cond:'Only if it happens', ongoing:'Ongoing', after:'After incorporation', oos:'Professional help', na:'Not required'}[a.kind] || '';
 }
-const row = a => `<li class="row"><span class="dot ${esc(a.status)}"></span><div><div class="t">${esc(a.title)}</div><div class="s">${esc(a.kind === 'review' ? (a.reviewText || 'Check with your CA/CS') : a.why)}</div></div><span class="due ${esc(a.status)}">${esc(dueText(a))}</span><button class="btn sm" data-open="${esc(a.key)}">View details</button></li>`;
+const row = a => `<li class="row"><span class="dot ${esc(a.status)}"></span><div><div class="t">${esc(a.title)}</div><div class="s">${esc(['review','info','cond'].includes(a.kind) ? (a.reviewText || 'Check with your CA/CS') : a.why)}</div></div><span class="due ${esc(a.status)}">${esc(dueText(a))}</span><button class="btn sm" data-open="${esc(a.key)}">View details</button></li>`;
 const listOf = (arr, empty) => arr.length ? `<ul class="list">${arr.map(row).join('')}</ul>` : `<p class="empty">${esc(empty)}</p>`;
 
 /* ---------------- views: founder ---------------- */
@@ -262,6 +266,7 @@ const V = {};
 
 V.home = () => {
  const c = CUR();
+ if (!c && P2.on) return P2.homeEmpty();
  if (!c) return `<h1>Your Company, Legally on Track</h1><p class="lede">Understand your company's legal responsibilities and stay on top of important deadlines.</p><div class="card"><h2>Let's set up your company</h2><p class="mute">Answer a few simple questions. It takes about three minutes.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn pri" href="#setup">Get started</a><a class="btn" href="#settings">Explore with sample data</a></div></div>`;
  const {acts, small, doneList} = A;
  const attn = acts.filter(a => ATTN.includes(a.status)).sort((x, y) => rank(x) - rank(y) || (x.due || 0) - (y.due || 0));
@@ -299,6 +304,7 @@ V.obligations = () => {
  ${g('Scheduled later', by(['later']), '')}
  ${g('Ongoing responsibilities', by(['ongoing']), '', false)}
  ${g('Check with a professional', by(['review','oos']), '', false)}
+ ${g('Only if something happens', by(['cond']), '', false)}
  ${g('After you incorporate', by(['after']), '', false)}
  ${g('Done', acts.filter(a => a.status === 'done'), '', false)}
  ${g('Not required for your company', by(['na']).filter(a => a.o.product_status === 'In Scope'), '', false)}`;
@@ -425,6 +431,7 @@ V.settings = () => {
  <p class="note">Your data is stored in this browser only.</p>`;
 };
 function confirmSample(kind){
+ if (P2.on) return P2.confirmSample(kind);
  const load = kind === 'load';
  $('#dlg').innerHTML = `<div class="dh"><div><h2 id="dlgt">${load ? 'Load sample data?' : 'Remove sample data?'}</h2></div><button class="btn sm ghost" data-close>Close</button></div>
  <div class="db"><p>${load ? 'This adds a fictional company, Nexora Technologies Private Limited, with directors, shareholders, meetings, documents and simulated compliance progress. Your own companies and progress are not changed. If sample data is already loaded, nothing is added.'
@@ -462,17 +469,17 @@ function openDetail(a){
  const calcText = calc?.status === 'COMPUTED' ? `${calc.rule.display_text}. Calculation: ${calc.anchor.replaceAll('_',' ')} ${fmtS(calc.trigger)} + ${calc.rule.offset ? Object.entries(calc.rule.offset).map(([k, v]) => `${v} ${k}`).join(' ') : ''} = ${fmtS(calc.due)}${calc.capped_by ? ` (capped: ${calc.capped_by})` : ''}. Rule ${calc.rule_id} v${calc.rule.version}, valid from ${calc.rule.valid_from}.`
   : o.deadline_rule_ids.map(id => (DL[id] || []).map(d => `${d.display_text} [${id} v${d.version}, ${d.verification_status}]`).join('; ')).join(' · ') || o.deadline;
  const relax = calc?.relaxations?.length ? calc.relaxations.map(r => `<div class="flag">${esc(r.title)} (${esc(r.instrument)}). The statutory date above does not change.</div>`).join('') : '';
- const st = {done:['gr', CUR()?.sample ? 'Done (simulated)' : 'Done'], over:['red','Overdue'], soon:['or','Due soon'], month:['or','Due this month'], later:['','Scheduled'], event:['or','When it happens'], step:['or','Next step'], review:['or','Ask a professional'], ongoing:['','Ongoing'], oos:['red','Outside current scope'], after:['','After incorporation'], na:['','Not required for you']}[a.status] || ['', ''];
- const canDone = a.key && !['na','oos','ongoing','after'].includes(a.kind) && CUR() && !a.preview;
+ const st = {done:['gr', CUR()?.sample ? 'Done (simulated)' : 'Done'], over:['red','Overdue'], soon:['or','Due soon'], month:['or','Due this month'], later:['','Scheduled'], event:['or','When it happens'], step:['or','Next step'], review:['or','Ask a professional'], info:['or','Information needed'], cond:['','Conditional'], ongoing:['','Ongoing'], oos:['red','Outside current scope'], after:['','After incorporation'], na:['','Not required for you']}[a.status] || ['', ''];
+ const canDone = a.key && !['na','oos','ongoing','after','info','cond'].includes(a.kind) && CUR() && !a.preview;
  const tree = o.decision_tree.map(n => 'else' in n ? `ELSE → ${n.else}${n.variant ? '  [' + n.variant + ']' : ''}` : `IF ${exprT(n.if)}\n   THEN ${n.then}${(n.variant || n.reason) ? '  [' + (n.variant || n.reason) + ']' : ''}`).join('\n');
  $('#dlg').innerHTML = `<div class="dh"><div><span class="pill ${st[0]}">${esc(st[1])}</span><h2 id="dlgt" style="margin-top:8px">${esc(a.title)}</h2>${a.kind === 'dated' && a.due ? `<p class="mute" style="margin:0">${a.done ? 'Was due' : 'Due'} ${esc(fmt(a.due))}${a.cycle ? ` · ${esc(a.cycle)}` : ''}${a.calc?.afterAgm ? ' · if your AGM is on its last permissible date' : ''}</p>` : ''}</div><button class="btn sm ghost" data-close aria-label="Close">Close</button></div>
  <div class="db">
   <div class="qa"><b>What needs to be done?</b>${esc(o.plain_summary)}</div>
   <div class="qa"><b>Why is this necessary?</b>${esc(a.why)}</div>
   <div class="qa"><b>When should it be completed?</b>${esc(whenText(a))}</div>
-  <div class="qa"><b>What should you do next?</b>${esc(a.kind === 'review' ? (a.reviewText || 'Speak to your CA or CS.') + ' ' + a.next : a.kind === 'oos' ? 'This is outside what we cover today. Professional legal or Company Secretary help is recommended.' : a.next)}</div>
+  ${P2.on ? P2.detailExtra(a) : ''}<div class="qa"><b>What should you do next?</b>${esc(['review','info'].includes(a.kind) ? (a.reviewText || 'Speak to your CA or CS.') + ' ' + a.next : a.kind === 'oos' ? 'This is outside what we cover today. Professional legal or Company Secretary help is recommended.' : a.next)}</div>
   ${o.required_documents.length ? `<div class="qa"><b>What you'll need</b><ul style="margin:4px 0 0;padding-left:18px">${o.required_documents.slice(0, 5).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
-  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">${canDone ? (a.done ? `<button class="btn" data-undo="${esc(a.key)}">Mark as not done</button>` : `<button class="btn pri" data-done="${esc(a.key)}">${ic('check')} Mark as done</button>`) : ''}</div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">${canDone ? (a.done ? `<button class="btn" data-undo="${esc(a.doneKey || a.key)}">Mark as not done</button>` : `<button class="btn pri" data-done="${esc(a.key)}">${ic('check')} Mark as done</button>`) : ''}</div>
   <details class="legal"><summary>View legal details</summary>
    <div class="lg">
     <div><b>Companies Act section</b>${esc(o.sections.map(s => s === '–' ? s : 's.' + s).join(', '))}</div>
@@ -481,7 +488,7 @@ function openDetail(a){
     <div><b>Who is responsible</b>${esc(o.responsible_person)}</div>
     <div style="grid-column:1/-1"><b>Deadline calculation</b>${esc(calcText)}</div>
     <div><b>Applies to</b>${esc(o.applicability)}</div>
-    <div><b>Result for your company</b>${esc(a.r.out.replaceAll('_',' ').toLowerCase())}${a.r.v ? ': ' + esc(a.r.v) : ''}</div>
+    <div><b>Result for your company</b>${a.r.p2 ? esc(a.r.p2.status_label) + ': ' + esc(a.r.p2.reason) : esc(a.r.out.replaceAll('_',' ').toLowerCase()) + (a.r.v ? ': ' + esc(a.r.v) : '')}</div>
     <div><b>Threshold / exemption</b>${esc(o.threshold)}</div>
     <div><b>If it is missed</b>${esc(o.consequence)}</div>
     <div style="grid-column:1/-1"><b>Legal sources</b>${o.source_ids.map(id => src[id] ? `<a href="${esc(src[id].url)}" rel="noopener">${esc(src[id].title)}</a> <span class="mute">(${esc(src[id].reference)})</span>` : esc(id)).join('<br>') || '–'}</div>
@@ -551,7 +558,7 @@ V.setup = () => {
   <div class="wnav"><button class="btn ghost" data-wiz="back">Back</button><button class="btn pri" data-wiz="finish">View My Compliance Dashboard</button></div></div>`;
  const s = STEPS[W.i];
  return `<div class="wiz"><p class="sm mute">Step ${W.i + 1} of ${STEPS.length}</p><div class="prog"><i style="width:${(W.i / STEPS.length) * 100}%"></i></div>
- <h1 style="font-size:30px">${esc(s.t)}</h1><div class="help">${esc(s.h)}</div><form id="wf" onsubmit="return false">${s.r()}</form><p class="sm" id="werr" style="color:var(--red)"></p>
+ <h1 style="font-size:30px">${esc(s.t)}</h1><div class="help">${esc(s.h)}</div><form id="wf">${s.r()}</form><p class="sm" id="werr" style="color:var(--red)"></p>
  <div class="wnav"><button class="btn ghost" data-wiz="back" ${W.i === 0 ? 'disabled' : ''}>Back</button><span style="display:flex;gap:10px">${s.noSkip ? '' : '<button class="btn ghost" data-wiz="skip">Skip for now</button>'}<button class="btn pri" data-wiz="next">Continue</button></span></div></div>`;
 };
 function wiz(act){
@@ -662,19 +669,20 @@ const NAV_ADMIN = ['Advanced', [['admin-register','Obligation register','db'], [
 const NEEDS_CO = ['company','people','governance','records','obligations','deadlines','completed','documents'];
 function drawNav(r){
  const attn = A ? A.acts.filter(a => ATTN.includes(a.status)).length : 0;
- $('#nav').innerHTML = [...NAV, ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${id === 'obligations' && attn ? `<span class="n">${attn}</span>` : ''}</a>`).join('')).join('');
+ $('#nav').innerHTML = [...(P2.on ? P2.nav() : NAV), ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${id === 'obligations' && attn ? `<span class="n">${attn}</span>` : ''}</a>`).join('')).join('');
  $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + '<option value="__new">+ Add a company</option>';
  $('#admin').checked = !!S.admin;
  $('#theme').innerHTML = themeSeg(false);
- const st = SEED?.status(); $('#demoflag').innerHTML = st?.loaded ? `<a class="pill or" href="#settings" title="Fictional sample data is loaded">Demo data loaded</a>` : '';
+ const st = P2.on ? P2.sampleStatus() : SEED?.status(); $('#demoflag').innerHTML = st?.loaded ? `<a class="pill or" href="#settings" title="Fictional sample data is loaded">Demo data loaded</a>` : '';
 }
 function render(){
  let r = (location.hash || '#home').slice(1);
  if (!V[r]) r = 'home';
- if (r.startsWith('admin-') && !S.admin) r = 'home';
+ if (r.startsWith('admin-') && !S.admin && !(P2.on && P2.isAdmin() && P2.ADMIN_VIEWS.includes(r))) r = 'home';
+ if (P2.on) r = P2.gate(r);
  const c = CUR();
- if (c) S.done[c.id] ||= {};
- A = c && KB ? activities(c) : null;
+ if (c && !c.account) S.done[c.id] ||= {};
+ A = c && KB && (!c.account || c.server) ? activities(c) : null;
  if (NEEDS_CO.includes(r) && !c) r = 'home';
  drawNav(r);
  const demo = c?.sample ? `<div class="banner demo" role="note"><span><b>Demo Environment</b> – You are viewing fictional sample company data.</span><button class="btn sm ghost" data-sample="remove">Remove demo data</button></div>` : '';
@@ -692,6 +700,8 @@ document.addEventListener('click', e => {
  if (!t) { const tr = e.target.closest('tr.ob'); if (tr && !e.target.closest('a')) toggleReg(tr); return; }
  if (t.dataset.open){ e.preventDefault(); const a = A?.acts.find(x => x.key === t.dataset.open); if (a) openDetail(a); }
  else if (t.dataset.ob){ const o = KB.obligations.find(x => x.obligation_id === t.dataset.ob); const a = A?.acts.find(x => x.o === o) || (() => { const c = FOUNDER_COPY[o.obligation_id] || [o.obligation_name, o.plain_summary, '']; return {o, r:{out:'NOT_TRIGGERED', v:''}, title:c[0], why:c[1], next:c[2], kind:'na', status:'na', preview:true}; })(); openDetail({...a, preview: !A}); }
+ else if (t.dataset.done && CUR()?.account) P2.setDone(CUR(), t.dataset.done, true);
+ else if (t.dataset.undo && CUR()?.account) P2.setDone(CUR(), t.dataset.undo, false);
  else if (t.dataset.done){ const c = CUR(); doneMap(c)[t.dataset.done] = iso(TODAY); save(); $('#dlg').close(); render(); }
  else if (t.dataset.undo){ const c = CUR(); delete doneMap(c)[t.dataset.undo]; save(); if ($('#dlg').open) $('#dlg').close(); render(); }
  else if ('close' in t.dataset) $('#dlg').close();
@@ -706,9 +716,10 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => { const h = e.target.id && $('#' + e.target.id + '_h'); if (h && e.target.type === 'number') h.textContent = e.target.value === '' ? '' : inr(+e.target.value); });
 document.addEventListener('keydown', e => { const tr = e.target.closest?.('tr.ob'); if (tr && (e.key === 'Enter' || e.key === ' ')){ e.preventDefault(); toggleReg(tr); } });
 $('#dlg').addEventListener('click', e => { if (e.target === $('#dlg')) $('#dlg').close(); });
-$('#cosel').addEventListener('change', e => { if (e.target.value === '__new'){ S.current = S.current; W = {i:0, d:{events:[]}, editing:false}; location.hash = 'setup'; if (location.hash === '#setup') render(); return; } S.current = e.target.value; save(); render(); });
+$('#cosel').addEventListener('change', e => { if (e.target.value === '__new' && P2.on){ location.hash = 'onboard'; drawNav('onboard'); return; } if (e.target.value === '__new'){ S.current = S.current; W = {i:0, d:{events:[]}, editing:false}; location.hash = 'setup'; if (location.hash === '#setup') render(); return; } S.current = e.target.value; save(); render(); });
 $('#admin').addEventListener('change', e => { S.admin = e.target.checked; save(); if (!S.admin && location.hash.startsWith('#admin-')) location.hash = 'home'; render(); });
 window.addEventListener('hashchange', route);
+document.addEventListener('submit', e => { if (e.target.id === 'wf') e.preventDefault(); });
 function toggleReg(tr){ const nx = tr.nextElementSibling; if (nx && nx.classList.contains('det')){ nx.remove(); return; } const o = KB.obligations.find(x => x.obligation_id === tr.dataset.id); const d = document.createElement('tr'); d.className = 'det'; d.innerHTML = regDetail(o); tr.after(d); }
 async function copyCsv(){
  const cq = v => '"' + String(v ?? '').replaceAll('"', '""') + '"';
@@ -723,11 +734,12 @@ load();
 S.companies = (S.companies || []).filter(c => !['s-nimbus','s-ledgerly'].includes(c.id)); S.done ||= {}; delete S.done['s-nimbus']; delete S.done['s-ledgerly'];
 for (const k of ['directors','shareholders','meetings','documents']) S[k] ||= [];
 if (!S.current || !S.companies.some(c => c.id === S.current)) S.current = S.companies[0]?.id ?? null;
-fetch('kb.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(kb => {
+Promise.all([fetch('kb.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }), P2.detect ? P2.detect() : false]).then(async ([kb, account]) => {
  KB = kb; kb.deadline_rules.forEach(d => (DL[d.deadline_rule_id] ||= []).push(d));
  SEED = createSeedService({getState: () => S, commit, iso, obligationIds: new Set(kb.obligations.map(o => o.obligation_id)),
   plan: c => { const had = c.id in S.done; const acts = activities(c).acts; if (!had) delete S.done[c.id]; return acts; }});
  window.__LOT = {evaluate, compute, KB, activities, facts, seed: SEED, state: () => S};   // exposed for automated parity tests
+ if (account) await P2.attach({V, render, toast, esc, $, iso, pd, fmt, fmtS, inr, TODAY, ic, listOf, rank, themeSeg, openDetail, CUR, getS: () => S, getA: () => A, KB: () => KB});
  render();
 }).catch(e => { $('#main').innerHTML = `<div class="wrap"><h1>Couldn't load the legal database</h1><p class="mute">kb.json failed to load (${esc(e.message)}).</p></div>`; });
 }

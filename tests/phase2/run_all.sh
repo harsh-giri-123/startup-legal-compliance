@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Phase 2 test suite + Phase 1 regression. Usage: tests/phase2/run_all.sh
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+echo "== Phase 1 engine tests"; python3 -m unittest tests.test_engine 2>&1 | tail -3
+echo "== Phase 1 build + QA";   python3 src/build.py >/dev/null && echo "build QA OK"
+git checkout -- data/legal_obligation_master.xlsx docs/07_validation_report.md 2>/dev/null || true   # timestamp-only noise
+echo "== Phase 2 tests";        (cd tests/phase2 && python3 -W ignore -m unittest test_rules test_scenarios test_coverage test_api -v 2>&1 | tail -n 4)

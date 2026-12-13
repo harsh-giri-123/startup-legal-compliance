@@ -1,4 +1,6 @@
-# Indian Startup Legal Compliance Platform – Phase 1: Legal Foundation
+# Indian Startup Legal Compliance Platform
+
+Phase 1: Legal Foundation · Phase 2: Company Onboarding & Applicability Engine
 
 Legal knowledge base for Indian **Private Limited Companies** under the Companies Act, 2013: obligations, versioned thresholds, decision trees, deadline rules, a source register and a PostgreSQL schema. Everything is generated from one data file and validated automatically.
 
@@ -16,6 +18,27 @@ Legal knowledge base for Indian **Private Limited Companies** under the Companie
 | 6 | Database Schema | `db/schema.sql`, `db/seed.sql` (generated), `docs/06_database_schema.md` |
 | – | Validation report | `docs/07_validation_report.md`, `data/validation_report.json` |
 | – | Founder dashboard + advanced workspace | `site/` (see below) |
+
+## Phase 2 – Company onboarding and applicability engine
+
+Accounts, multiple companies per user, a 6-step onboarding, an applicability questionnaire, and a server-side rules engine that runs the Phase 1 decision trees **unchanged** for each company. It produces five statuses (Applicable, Not applicable, Conditional, Information required, Professional review required), versioned history, automatic reassessment, a downloadable report, an administration interface and sample data (Nexora, Alpha).
+
+```bash
+python3 -m server --db var/legalops.db --port 4180   # site + API at http://127.0.0.1:4180
+tests/phase2/run_all.sh                             # Phase 1 regression + Phase 2 suites
+tests/browser/run_account_test.sh                   # end-to-end account mode (headless Chromium)
+```
+
+| Deliverable | Where |
+|---|---|
+| Technical assessment | `docs/phase2/00_technical_assessment.md` |
+| Schema changes | `db/phase2_schema.sql`, `docs/phase2/01_schema_changes.md` |
+| API | `server/api.py`, `docs/phase2/02_api.md` |
+| Engine architecture / methodology | `server/facts.py`, `server/assessment.py`, `docs/phase2/03_engine_architecture.md`, `05_rule_evaluation_methodology.md` |
+| Questionnaire | `server/questionnaire.py`, `docs/phase2/04_questionnaire_spec.md` |
+| Frontend (account mode) | `site/phase2.js` (static deployments keep Phase 1 local mode) |
+| Tests and acceptance status | `tests/phase2/`, `tests/browser/`, `docs/phase2/06_test_coverage_report.md` |
+| Known limitations / deployment | `docs/phase2/07_known_limitations.md`, `08_deployment_and_migration.md` |
 
 ## Commands (Python 3.10+, standard library only)
 
