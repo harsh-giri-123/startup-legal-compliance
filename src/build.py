@@ -483,6 +483,24 @@ def validation_md(v):
         "## Details", ""] + det + ["## Test log", "", "```", v["test_log"].strip(), "```", ""])
 
 
+def stamp_site_assets():
+    """Version the script links in site/index.html with a hash of each file, so a browser
+    never pairs a new page with an old cached script. Only the ?v= query is touched."""
+    import hashlib
+    page = out("site", "index.html")
+    with open(page, encoding="utf-8") as f:
+        html = f.read()
+
+    def ver(m):
+        with open(out("site", m.group(1)), "rb") as g:
+            return f'<script src="{m.group(1)}?v={hashlib.sha256(g.read()).hexdigest()[:10]}"></script>'
+
+    new = re.sub(r'<script src="([\w.-]+\.js)(?:\?v=[0-9a-f]+)?"></script>', ver, html)
+    if new != html:
+        with open(page, "w", encoding="utf-8") as f:
+            f.write(new)
+
+
 # ------------------------------------------------------------------------- main
 def main():
     val = validate()
@@ -516,6 +534,7 @@ def main():
     with open(out("site", "kb.json"), "w", encoding="utf-8") as f:
         json.dump({k: kb[k] for k in ("meta", "sources", "rules", "thresholds", "deadline_rules", "amendments", "obligations", "forms", "penalties", "validation", "review_history")},
                   f, ensure_ascii=False, separators=(",", ":"))
+    stamp_site_assets()
     m = val["metrics"]
     print(json.dumps(m, indent=1))
     for c in val["checks"]:
