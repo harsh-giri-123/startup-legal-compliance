@@ -271,6 +271,29 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 .reldl dt{color:var(--mute)}.reldl dd{margin:0}
 .relh{font-size:15px;margin:18px 0 6px}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+/* organisation switcher of platform administrators (site/orgswitch.js) */
+.app{grid-template-rows:auto minmax(0,1fr)}.side{grid-row:1/3}#topbar{grid-column:2;grid-row:1}main{grid-column:2;grid-row:2}
+#topbar{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:10px clamp(16px,4vw,48px);border-bottom:1px solid var(--line);background:var(--surf);position:sticky;top:0;z-index:6}
+body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
+.pvflag{margin-right:auto;font-size:13px;font-weight:500;color:var(--or);background:var(--orbg);border-radius:999px;padding:4px 10px}.pvrole{margin-right:auto}
+.orgsw{position:relative;display:flex;align-items:center;gap:10px;min-width:0}
+.orgsw-l{font-size:13px;color:var(--mute)}
+.orgsw-b{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surf);color:var(--ink);border-radius:10px;padding:6px 10px 6px 12px;min-height:38px;max-width:320px;cursor:pointer;font:inherit;font-size:15px;font-weight:500;transition:border-color .15s,background .15s}
+.orgsw-b:hover,.orgsw-b[aria-expanded=true]{border-color:var(--mute);background:var(--surf2)}
+.orgsw-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.orgsw-b svg{flex:none;color:var(--mute);transition:transform .15s}.orgsw-b[aria-expanded=true] svg{transform:rotate(180deg)}
+.orgsw-p{position:absolute;right:0;top:calc(100% + 6px);width:360px;max-width:calc(100vw - 24px);background:var(--surf);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgb(0 0 0/.16);padding:8px;z-index:30;animation:orgsw-in .14s ease-out}
+@keyframes orgsw-in{from{opacity:0;transform:translateY(-4px)}}
+.orgsw-p input{width:100%;min-height:40px;margin-bottom:6px;background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:inherit}
+.orgsw-p ul{list-style:none;margin:0;padding:0;max-height:min(50vh,380px);overflow-y:auto;overscroll-behavior:contain}
+.orgsw-o{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 8px;padding:8px 10px;border-radius:8px;cursor:pointer}
+.orgsw-o:hover,.orgsw-o.act{background:var(--surf2)}.orgsw-o.cur{background:var(--orbg)}
+.orgsw-o .n{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.orgsw-o .m{grid-column:1;font-size:13px;color:var(--mute)}
+.orgsw-o .ck,.orgsw-o .st{grid-row:1/3;grid-column:2;color:var(--or)}
+.orgsw-o[aria-disabled=true]{cursor:not-allowed;opacity:.65}
+.orgsw-e{padding:10px;color:var(--mute);font-size:14px}
+.orgsw-f{margin:6px 4px 0;padding-top:6px;border-top:1px solid var(--line)}
+@media(max-width:900px){.side{grid-row:auto}#topbar,main{grid-column:1;grid-row:auto}#topbar{position:static;padding:8px 12px}.orgsw-l{display:none}.orgsw-b{max-width:62vw}}
 </style>
 <link rel="stylesheet" href="auth.css?v=50f79944cb">
 </head>
@@ -295,7 +318,7 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
-<script src="phase2.js?v=f0e02e7a79"></script>
+<script src="phase2.js?v=be05da4de1"></script>
 <script src="phase3.js?v=05c8b24461"></script>
 <script src="phase4.js?v=bf3b639a08"></script>
 <script src="captable.js?v=fe64152ee7"></script>
@@ -303,6 +326,7 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 <script src="releases.js?v=dbdd8c64b4"></script>
 <script src="auth.js?v=254e5222eb"></script>
 <script src="tenancy.js?v=511b13d2a8"></script>
+<script src="orgswitch.js?v=f773e4ff45"></script>
 <script src="app.js?v=5e580add32"></script>
 </body>
 </html>

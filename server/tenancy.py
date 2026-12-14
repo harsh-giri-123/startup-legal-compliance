@@ -25,10 +25,11 @@ def _now_dt():
 
 
 def _tenant(con, user, tid, perm=None):
-    """The organisation, if the user is an active member of it; raises NotFound otherwise and Denied without perm."""
+    """The organisation, if the user is an active member of it (or a platform administrator viewing it read-only);
+    raises NotFound otherwise and Denied without perm."""
     if not isinstance(tid, str) or len(tid) > 64:
         raise NotFound()
-    m = AC.membership(con, user["id"], tid)
+    m = AC.org_access(con, user["id"], tid)
     if not m:
         raise NotFound()
     if perm:
@@ -40,7 +41,7 @@ def _out_tenant(con, user, o, m):
     perms = AC.role_perms(con, o["id"], m["access_role"])
     return {"id": o["id"], "name": o["name"], "slug": o["slug"], "status": o["status"], "created_at": o["created_at"],
             "settings": D.jload(o["settings_json"]) or {}, "my_role": m["access_role"], "my_role_label": R.ROLE_LABEL[m["access_role"]],
-            "company_scope": m["company_scope"], "permissions": sorted(perms)}
+            "company_scope": m["company_scope"], "permissions": sorted(perms), "platform_view": bool(m.get("platform_view"))}
 
 
 # ---------------------------------------------------------------- the signed-in user's organisations and invitations
@@ -51,6 +52,76 @@ def my_tenants(con, user):
         o, mm = _tenant(con, user, m["organisation_id"])
         out.append(_out_tenant(con, user, o, mm))
     return out
+
+
+# ---------------------------------------------------------------- platform view (organisation switcher of platform administrators)
+VIEW_AUDIT_GAP = dt.timedelta(minutes=30)
+
+
+def all_organisations(con, user, search=""):
+    """Every organisation, for the organisation switcher of a platform administrator. Names, statuses and counts only:
+    no company or member data. Suspended or archived organisations are listed but cannot be opened."""
+    rows = D.rows(con, "SELECT o.id, o.name, o.status, o.created_at, "
+                       "(SELECT COUNT(*) FROM companies c WHERE c.organisation_id = o.id AND c.company_status = 'active') AS companies, "
+                       "(SELECT COUNT(*) FROM organisation_members m WHERE m.organisation_id = o.id AND m.status = 'active') AS members, "
+                       "(SELECT m.access_role FROM organisation_members m WHERE m.organisation_id = o.id AND m.user_id = ? AND m.status = 'active') AS my_role "
+                       "FROM organisations o ORDER BY o.name COLLATE NOCASE", (user["id"],))
+    q = (search or "").strip().lower()
+    out = []
+    for r in rows:
+        if q and q not in r["name"].lower():
+            continue
+        out.append({"id": r["id"], "name": r["name"], "status": r["status"], "status_label": (r["status"] or "").replace("_", " ").capitalize(),
+                    "companies": r["companies"], "members": r["members"], "member": bool(r["my_role"]),
+                    "my_role_label": R.ROLE_LABEL.get(r["my_role"]) if r["my_role"] else None,
+                    "can_open": r["status"] == "active"})
+    return {"organisations": out, "total": len(rows)}
+
+
+def _view_entry(con, user, tid):
+    m = AC.org_access(con, user["id"], tid)
+    if not m:
+        return None
+    o = D.row(con, "SELECT * FROM organisations WHERE id = ?", (tid,))
+    return _out_tenant(con, user, o, m)
+
+
+def _audit_view(con, user, tid, ip, action):
+    with D.transaction(con):
+        D.audit(con, user["id"], None, action, "organisation", tid, {"access": "platform_view", "read_only": True}, ip, tid)
+
+
+def start_view(con, user, tid, ip=None):
+    """A platform administrator switches to an organisation. Members get their own membership; others get the
+    read-only platform view. Each switch is written to that organisation's audit log."""
+    if not isinstance(tid, str) or len(tid) > 64:
+        raise NotFound()
+    o = D.row(con, "SELECT id, status FROM organisations WHERE id = ?", (tid,))
+    if not o:
+        raise NotFound()
+    if o["status"] != "active":
+        raise S.ValidationError({"organisation": "This organisation is not active, so it cannot be opened."})
+    entry = _view_entry(con, user, tid)
+    if not entry:
+        raise NotFound()
+    if entry["platform_view"]:
+        _audit_view(con, user, tid, ip, "platform.view_organisation")
+    return {"tenant": entry}
+
+
+def viewed_tenant(con, user, tid, ip=None):
+    """For /api/auth/me?tenant=: the organisation a platform administrator is viewing (not one of their memberships),
+    as a read-only entry; [] for everyone else. Re-opening it (page load) is audited at most every 30 minutes."""
+    if not tid or AC.membership(con, user["id"], tid):
+        return []
+    pv = AC.platform_view(con, user["id"], tid)
+    if not pv:
+        return []
+    since = (_now_dt() - VIEW_AUDIT_GAP).isoformat()
+    if not D.row(con, "SELECT 1 FROM audit_log WHERE user_id = ? AND organisation_id = ? AND action LIKE 'platform.view%' AND at >= ? LIMIT 1",
+                 (user["id"], tid, since)):
+        _audit_view(con, user, tid, ip, "platform.view_resumed")
+    return [_view_entry(con, user, tid)]
 
 
 def my_invitations(con, user):

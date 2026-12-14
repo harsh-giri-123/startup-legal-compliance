@@ -44,27 +44,44 @@ P2.attach = async ctx => {
  if (window.P4) P4.attach(X, LIB);   // Phase 4 governance and documents (site/phase4.js)
  if (window.AUTH) AUTH.attach(X);    // sign-in page and its frame (site/auth.js)
  if (window.TN) TN.attach(X, LIB);   // organisations, users, invitations, roles, audit (site/tenancy.js)
- const me = await api('GET', '/api/auth/me').catch(e => ({user: null, error: e}));
+ const me = await loadMe().catch(e => ({user: null, error: e}));
  P2.authConfigured = me.configured !== false;
  if (me.user){ P2.user = me.user; csrf = me.csrf; setTenants(me); await afterLogin(); }
  drawAccount();
 };
 /* Organisation (tenant) context. The server decides what the user may see; this only remembers which organisation is open. */
 const TKEY = 'lot.tenant';
+const TUKEY = 'lot.tenant.user';                  // who chose it: a choice never carries over to another account on this browser
+const storedTid = () => { try { return localStorage.getItem(TKEY); } catch (e) { return null; } };
+const storedTidUser = () => { try { return localStorage.getItem(TUKEY); } catch (e) { return null; } };
+/* A platform administrator's read-only view of an organisation they are not a member of is returned by /api/auth/me
+   only when asked for (?tenant=). We ask only for the organisation this same administrator chose; the server checks
+   the role and the organisation again, and returns nothing for anyone else or an organisation no longer active. */
+async function loadMe(){
+ const me = await api('GET', '/api/auth/me');
+ const t = storedTid(), u = me.user;
+ if (u && u.platform_roles?.includes('platform_super_admin') && t && /^[A-Za-z0-9_-]{1,64}$/.test(t) && storedTidUser() === u.id
+     && !(me.tenants || []).some(x => x.id === t))
+  return api('GET', `/api/auth/me?tenant=${encodeURIComponent(t)}`);
+ return me;
+}
 function setTenants(me){
  P2.tenants = me.tenants || []; P2.invitations = me.invitations || []; P2.accountUrl = me.account_url;
- let t = null; try { t = localStorage.getItem(TKEY); } catch (e) {}
+ let t = storedTid();
+ if (P2.isPlatformAdmin() && t && storedTidUser() !== P2.user.id) t = null;   // chosen by someone else on this browser
  P2.tidChosen = P2.tenants.some(x => x.id === t);
+ P2.lostTenant = !!t && !P2.tidChosen;          // the organisation opened last time is no longer available
  P2.tid = P2.tidChosen ? t : (P2.tenants[0]?.id || null);
+ if (P2.lostTenant && P2.isPlatformAdmin()) P2.tid = null;   // platform administrators choose again: nothing is loaded silently
 }
 P2.tenant = () => P2.tenants.find(t => t.id === P2.tid) || null;
 P2.tcan = perm => !!P2.tenant()?.permissions.includes(perm);          // organisation-level permission (users, companies, audit)
 P2.can = (perm, c) => !!(c || X.CUR())?.row?.permissions?.includes(perm);   // permission for one company
 P2.switchTenant = tid => {   // full reload: nothing from the previous organisation stays in memory or on screen
- try { localStorage.setItem(TKEY, tid); } catch (e) {}
+ try { localStorage.setItem(TKEY, tid); localStorage.setItem(TUKEY, P2.user?.id || ''); } catch (e) {}
  const S = X.getS(); S.current = null; P2.saveLocal(S); location.hash = 'home'; location.reload();
 };
-P2.refreshMe = async () => { const me = await api('GET', '/api/auth/me'); if (me.user){ P2.user = me.user; csrf = me.csrf; setTenants(me); } return me; };
+P2.refreshMe = async () => { const me = await loadMe(); if (me.user){ P2.user = me.user; csrf = me.csrf; setTenants(me); } return me; };
 P2.signIn = (register) => { const ret = '/' + (location.hash || '#home'); location.href = `/api/auth/login?return_to=${encodeURIComponent(ret)}${register ? '&register=1' : ''}`; };
 async function afterLogin(){
  META = await api('GET', '/api/meta/onboarding');
@@ -125,6 +142,8 @@ function reassessMsg(ra, base){
 
 /* ---------------- hooks used by app.js ---------------- */
 P2.isAdmin = () => !!P2.user?.platform_roles?.length;
+P2.isPlatformAdmin = () => !!P2.user?.platform_roles?.includes('platform_super_admin');   // organisation switcher
+P2.platformView = () => !!P2.tenant()?.platform_view;   // viewing an organisation read-only as a platform administrator
 P2.ADMIN_VIEWS = ['admin-companies', 'admin-company', 'admin-review'];
 P2.NEEDS_ASSESSMENT = ['home', 'compliance', 'calendar', 'task', 'obligations', 'deadlines', 'completed', 'documents'];
 /* Phase 3 navigation (Part 14). Applicability assessment, templates and the legal library stay reachable from the pages

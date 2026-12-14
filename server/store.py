@@ -107,9 +107,15 @@ def editable(con, user, company_id):
 def list_companies(con, user, tenant_id=None):
     from . import access as AC
     from . import rbac as R
-    cs = D.rows(con, "SELECT c.*, o.name AS organisation_name FROM companies c JOIN organisations o ON o.id = c.organisation_id "
-                     "WHERE c.company_status = 'active' AND " + AC.COMPANY_ACCESS_SQL + (" AND c.organisation_id = ?" if tenant_id else "")
-                     + " ORDER BY c.is_sample, c.created_at", (user["id"], *((tenant_id,) if tenant_id else ())))
+    if tenant_id and AC.is_platform_view(con, user["id"], tenant_id):
+        # a platform administrator viewing one organisation read-only: its companies only, never several organisations
+        cs = D.rows(con, "SELECT c.*, o.name AS organisation_name FROM companies c JOIN organisations o ON o.id = c.organisation_id "
+                         "WHERE c.company_status = 'active' AND o.status = 'active' AND c.organisation_id = ? ORDER BY c.is_sample, c.created_at",
+                    (tenant_id,))
+    else:
+        cs = D.rows(con, "SELECT c.*, o.name AS organisation_name FROM companies c JOIN organisations o ON o.id = c.organisation_id "
+                         "WHERE c.company_status = 'active' AND " + AC.COMPANY_ACCESS_SQL + (" AND c.organisation_id = ?" if tenant_id else "")
+                         + " ORDER BY c.is_sample, c.created_at", (user["id"], *((tenant_id,) if tenant_id else ())))
     for c in cs:
         a = A.latest_completed(con, c["id"])
         c["assessment"] = {"version": a["assessment_version"], "completed_at": a["completed_at"],

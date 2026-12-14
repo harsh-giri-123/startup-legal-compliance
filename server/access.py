@@ -46,10 +46,37 @@ def membership(con, user_id, org_id):
                  (org_id, user_id))
 
 
+def platform_view(con, user_id, org_id):
+    """Platform view: an active platform administrator (Keycloak realm role, as stored at their last sign-in) may open
+    any *active* organisation read-only without being a member. Returns a membership-like dict (never stored), or None.
+    Members always get their own membership instead, so nobody is ever downgraded or upgraded by this path."""
+    if not isinstance(org_id, str) or len(org_id) > 64:
+        return None
+    u = D.row(con, "SELECT platform_roles, status FROM users WHERE id = ?", (user_id,))
+    if not u or u["status"] != "active" or not set((u["platform_roles"] or "").split()) & R.PLATFORM_VIEW_ROLES:
+        return None
+    o = D.row(con, "SELECT id, name FROM organisations WHERE id = ? AND status = 'active'", (org_id,))
+    if not o:
+        return None
+    return {"id": None, "organisation_id": o["id"], "user_id": user_id, "access_role": R.PLATFORM_VIEWER, "company_scope": "all",
+            "status": "active", "organisation_name": o["name"], "organisation_status": "active", "platform_view": True}
+
+
+def org_access(con, user_id, org_id):
+    """The user's membership of the organisation, or else their read-only platform view of it, or None."""
+    return membership(con, user_id, org_id) or platform_view(con, user_id, org_id)
+
+
+def is_platform_view(con, user_id, org_id) -> bool:
+    """True when the user reaches this organisation only through platform view (not as a member)."""
+    return not membership(con, user_id, org_id) and platform_view(con, user_id, org_id) is not None
+
+
 def _company_role(con, user_id, company):
     m = membership(con, user_id, company["organisation_id"])
     if not m:
-        return None, None
+        pv = platform_view(con, user_id, company["organisation_id"])
+        return (pv, R.PLATFORM_VIEWER) if pv else (None, None)
     if m["access_role"] in R.TENANT_WIDE:
         return m, m["access_role"]
     cm = D.row(con, "SELECT role_id FROM company_memberships WHERE company_id = ? AND user_id = ? AND organisation_id = ?",
@@ -74,6 +101,8 @@ def role_perms(con, org_id, role):
     """Permissions of a role inside one tenant: platform defaults plus the tenant's grants, minus its revocations."""
     if not role:
         return set()
+    if role == R.PLATFORM_VIEWER:
+        return set(R.PLATFORM_VIEW_PERMS)
     base = {r["permission_id"] for r in D.rows(con, "SELECT permission_id FROM role_permissions WHERE role_id = ?", (role,))}
     if role in R.NOT_EDITABLE:
         return base
@@ -85,7 +114,7 @@ def role_perms(con, org_id, role):
 
 
 def tenant_perms(con, user_id, org_id):
-    m = membership(con, user_id, org_id)
+    m = org_access(con, user_id, org_id)
     return (m, role_perms(con, org_id, m["access_role"])) if m else (None, set())
 
 
