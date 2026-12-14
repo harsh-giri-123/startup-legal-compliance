@@ -501,7 +501,15 @@ HISTORY = [
      {"feature": ["About section with the running version, environment and build.", "Version history with release notes for every user.",
                   "Release management and deployment registry for platform administrators."],
       "improvement": ["Sign-in page layout refined."],
-      "migration": ["Database schema v7: releases, release notes, corrections and deployments. Existing data is not changed."]}),
+      "migration": ["Database schema v7: releases, release notes, corrections and deployments. Existing data is not changed."]}),    ("0.9.0", "minor", "Corporate events engine", "2026-12-14",
+     "A central engine that turns corporate events into compliance tasks, documents, notifications and history.",
+     {"feature": ["Corporate events: every director, meeting, resolution, share and document change is recorded as an event and "
+                  "processed for compliance, documents, notifications, governance and history, with retries and an audit trail.",
+                  "Corporate Events pages for each company and an events console for administrators.",
+                  "Organisation switcher for platform administrators (read-only view of any organisation, audited)."],
+      "improvement": ["Company dashboard redesigned as a Compliance Overview: filter toolbar, summary indicators, compliance progress "
+                      "and an obligations table; works on desktop, tablet and mobile."],
+      "migration": ["Database schema v8: corporate events gain a lifecycle, processing and history tables. Existing events are kept."]}),
 ]
 
 

@@ -1,7 +1,7 @@
 {
   "_comment": "The one authoritative statement of which application version this code is. Bump it in the same commit as the release (see docs/releases/README.md). Environment, build number, commit and build time are deployment facts: they come from LOT_ENVIRONMENT, LOT_BUILD_NUMBER, LOT_COMMIT_HASH, LOT_BUILD_TIME or a build-info.json written at deploy time, never from this file.",
   "application": "Legally on Track",
-  "version": "0.8.0",
-  "releaseName": "Release management",
+  "version": "0.9.0",
+  "releaseName": "Corporate events engine",
   "releaseDate": "2026-12-14"
 }
