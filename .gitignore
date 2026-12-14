@@ -10,3 +10,7 @@ deploy/.env.*
 deploy/secrets/*
 !deploy/secrets/README.md
 deploy/backups/
+
+# local manual-testing credentials: never committed
+test-credentials.local.md
+*.local.md
