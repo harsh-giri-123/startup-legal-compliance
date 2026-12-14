@@ -5,6 +5,7 @@ import contextlib
 import datetime as dt
 import json
 import os
+import re
 import sqlite3
 import uuid
 
@@ -12,7 +13,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA = os.path.join(ROOT, "db", "phase2_schema.sql")
 SCHEMA_P3 = os.path.join(ROOT, "db", "phase3_schema.sql")
 SCHEMA_P4 = os.path.join(ROOT, "db", "phase4_schema.sql")
-SCHEMA_VERSION = 4   # 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents)
+SCHEMA_TENANCY = os.path.join(ROOT, "db", "tenancy_schema.sql")
+SCHEMA_VERSION = 5   # 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
                      # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
@@ -47,10 +49,13 @@ EVIDENCE_COLS = ("id, company_id, task_id, file_name, file_type, file_size, sha2
                  "uploaded_by, uploaded_at, verification_status, verified_by, is_sample, replaces_id, deleted_at, deleted_by")
 DIRECTOR_COLS = {"phone": "TEXT", "director_category": "TEXT", "executive_status": "TEXT", "is_nominee": "INTEGER",
                  "nominee_of": "TEXT", "din_status": "TEXT", "kyc_status": "TEXT", "kyc_updated_on": "TEXT", "notes": "TEXT"}
-SHAREHOLDER_COLS = {"email": "TEXT", "phone": "TEXT", "address": "TEXT", "holder_category": "TEXT", "is_sample_party": "INTEGER"}
 SHARE_CLASS_COLS = {"class_code": "TEXT", "currency": "TEXT DEFAULT 'INR'", "liquidation_preference": "TEXT", "class_status": "TEXT DEFAULT 'active'"}
 SHARE_PARTY_COLS = {"consideration_amount": "REAL"}
 SNAPSHOT_COLS = {"snapshot_type": "TEXT DEFAULT 'transaction'", "class_totals_json": "TEXT", "requested_by": "TEXT"}
+ORGANISATION_COLS = {"slug": "TEXT", "status": "TEXT NOT NULL DEFAULT 'active'", "settings_json": "TEXT", "updated_at": "TEXT"}
+SESSION_COLS = {"auth_kind": "TEXT NOT NULL DEFAULT 'oidc'", "kc_sid": "TEXT", "kc_sub": "TEXT", "tokens_sealed": "TEXT",
+                "access_expires_at": "TEXT"}
+SHAREHOLDER_COLS = {"email": "TEXT", "phone": "TEXT", "address": "TEXT", "holder_category": "TEXT", "is_sample_party": "INTEGER"}
 
 
 def _upgrade_evidence(con):
@@ -85,47 +90,6 @@ def _upgrade_evidence(con):
         con.execute("COMMIT")
     finally:
         con.execute("PRAGMA foreign_keys = ON")
-
-
-def now() -> str:
-    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
-
-
-def new_id() -> str:
-    return uuid.uuid4().hex
-
-
-def jdump(v) -> str | None:
-    return None if v is None else json.dumps(v, ensure_ascii=False, sort_keys=True, default=str)
-
-
-def jload(s):
-    return None if s is None else json.loads(s)
-
-
-def connect(path: str) -> sqlite3.Connection:
-    con = sqlite3.connect(path, timeout=10, isolation_level=None)   # autocommit; transactions are explicit
-    con.row_factory = sqlite3.Row
-    con.execute("PRAGMA foreign_keys = ON")
-    con.execute("PRAGMA busy_timeout = 10000")
-    return con
-
-
-@contextlib.contextmanager
-def transaction(con: sqlite3.Connection):
-    """BEGIN IMMEDIATE … COMMIT; any exception rolls back everything written inside the block.
-    Re-entrant: a block opened inside another transaction joins it (the outer block commits or rolls back)."""
-    if con.in_transaction:
-        yield con
-        return
-    con.execute("BEGIN IMMEDIATE")
-    try:
-        yield con
-    except BaseException:
-        con.execute("ROLLBACK")
-        raise
-    else:
-        con.execute("COMMIT")
 
 
 def _share_tx_ddl():
@@ -179,6 +143,137 @@ def _upgrade_share_ledger(con):
         con.execute("PRAGMA foreign_keys = ON")
 
 
+# ---------------------------------------------------------------- schema v5: multi-tenancy
+def make_slug(name, ident):
+    base = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:40].strip("-") or "org"
+    return f"{base}-{ident[:6]}"
+
+
+def _tenancy_ddl(sql, table):
+    i = sql.index(f"CREATE TABLE IF NOT EXISTS {table} (")
+    return sql[i:sql.index("\n);", i) + 3].replace(f"CREATE TABLE IF NOT EXISTS {table} (", f"CREATE TABLE {table}_v5 (")
+
+
+def _seed_rbac(con):
+    """Roles, permissions and default role permissions from server/rbac.py (the code is the source of the defaults)."""
+    from . import rbac as R
+    for rid in R.PLATFORM_ROLES:
+        con.execute("INSERT INTO roles(id, label, description, scope, rank) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                    "label=excluded.label, description=excluded.description, scope=excluded.scope, rank=excluded.rank",
+                    (rid, rid.replace("_", " ").capitalize(), "Platform role, assigned in Keycloak.", "platform", 1000))
+    for rid, label, desc, scope, rank in R.ROLES:
+        con.execute("INSERT INTO roles(id, label, description, scope, rank) VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                    "label=excluded.label, description=excluded.description, scope=excluded.scope, rank=excluded.rank",
+                    (rid, label, desc, scope, rank))
+    for pid, label, module, conf in R.PERMISSIONS:
+        con.execute("INSERT INTO permissions(id, label, module, tenant_configurable) VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                    "label=excluded.label, module=excluded.module, tenant_configurable=excluded.tenant_configurable",
+                    (pid, label, module, int(conf)))
+    con.execute("DELETE FROM role_permissions")
+    for rid, perms in R.DEFAULTS.items():
+        for pid in sorted(perms):
+            con.execute("INSERT INTO role_permissions(role_id, permission_id) VALUES (?,?)", (rid, pid))
+    # a permission that stopped being configurable loses its tenant overrides
+    con.execute("DELETE FROM tenant_role_permissions WHERE permission_id NOT IN (SELECT id FROM permissions WHERE tenant_configurable = 1) "
+                "OR role_id IN ('tenant_owner','tenant_admin')")
+
+
+def _upgrade_tenancy(con):
+    """Schema v5. Rebuilds users (password columns removed) and organisation_members (new roles, status, company scope),
+    deletes every pre-Keycloak session. Runs once (skipped when users.keycloak_user_id exists). One transaction; row counts
+    and foreign keys are checked before commit. Mapping: docs/tenancy/01_database_schema.md."""
+    ucols = {r["name"] for r in con.execute("PRAGMA table_info(users)")}
+    if "keycloak_user_id" in ucols:
+        return False
+    from . import rbac as R
+    with open(SCHEMA_TENANCY, encoding="utf-8") as f:
+        sql = f.read()
+    con.execute("PRAGMA foreign_keys = OFF")
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            _seed_rbac(con)
+            counts = {}
+            for t in ("users", "organisation_members"):
+                counts[t] = con.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+            con.execute(_tenancy_ddl(sql, "users"))
+            admin = "CASE role WHEN 'admin' THEN 'platform_super_admin' ELSE '' END" if "role" in ucols else "''"
+            con.execute("INSERT INTO users_v5(id, keycloak_user_id, email, email_verified, name, status, platform_roles, last_login_at, "
+                        f"created_at, updated_at) SELECT id, NULL, lower(email), 0, name, 'active', {admin}, last_login_at, created_at, "
+                        "updated_at FROM users")
+            mcols = {r["name"] for r in con.execute("PRAGMA table_info(organisation_members)")}
+            con.execute(_tenancy_ddl(sql, "organisation_members"))
+            acc = "access_role" if "access_role" in mcols else "NULL"
+            mapping = " ".join(f"WHEN '{old}' THEN '{new}'" for old, new in R.MIGRATION_ROLE_MAP.items())
+            con.execute("INSERT INTO organisation_members_v5(id, organisation_id, user_id, access_role, company_scope, status, invited_by, "
+                        "created_at, updated_at) SELECT lower(hex(randomblob(16))), organisation_id, user_id, "
+                        f"CASE WHEN role = 'owner' THEN 'tenant_owner' ELSE CASE {acc} {mapping} ELSE 'compliance_employee' END END, "
+                        "'all', 'active', NULL, created_at, created_at FROM organisation_members")
+            for t in ("users", "organisation_members"):
+                n = con.execute(f"SELECT COUNT(*) FROM {t}_v5").fetchone()[0]
+                if n != counts[t]:
+                    raise RuntimeError(f"tenancy upgrade copied {n} of {counts[t]} rows of {t}")
+                con.execute(f"DROP TABLE {t}")
+                con.execute(f"ALTER TABLE {t}_v5 RENAME TO {t}")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_members_user ON organisation_members(user_id)")
+            con.execute("DELETE FROM sessions")   # password-era sessions have no Keycloak session behind them
+            # only references into the rebuilt tables (other tables may carry rows that later steps of migrate() fix up)
+            bad = [b for b in con.execute("PRAGMA foreign_key_check").fetchall()
+                   if b[2] in ("users", "organisation_members", "organisations", "roles") or b[0] in ("users", "organisation_members")]
+            if bad:
+                raise RuntimeError(f"foreign key check failed after the tenancy upgrade: {[tuple(b) for b in bad[:5]]}")
+            audit(con, None, None, "schema.tenancy_migrated", "schema", "5",
+                  {"users": counts["users"], "memberships": counts["organisation_members"], "passwords_removed": True})
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        con.execute("COMMIT")
+    finally:
+        con.execute("PRAGMA foreign_keys = ON")
+    return True
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def jdump(v) -> str | None:
+    return None if v is None else json.dumps(v, ensure_ascii=False, sort_keys=True, default=str)
+
+
+def jload(s):
+    return None if s is None else json.loads(s)
+
+
+def connect(path: str) -> sqlite3.Connection:
+    con = sqlite3.connect(path, timeout=10, isolation_level=None)   # autocommit; transactions are explicit
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    con.execute("PRAGMA busy_timeout = 10000")
+    return con
+
+
+@contextlib.contextmanager
+def transaction(con: sqlite3.Connection):
+    """BEGIN IMMEDIATE … COMMIT; any exception rolls back everything written inside the block.
+    Re-entrant: a block opened inside another transaction joins it (the outer block commits or rolls back)."""
+    if con.in_transaction:
+        yield con
+        return
+    con.execute("BEGIN IMMEDIATE")
+    try:
+        yield con
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    else:
+        con.execute("COMMIT")
+
+
 def migrate(path: str, kb) -> None:
     """Create/upgrade the schema and sync the key-only obligation index from the Phase 1 knowledge base."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -202,10 +297,25 @@ def migrate(path: str, kb) -> None:
                         con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
             # Phase 3: access role per organisation membership (existing owners become administrators)
             cols = {r["name"] for r in con.execute("PRAGMA table_info(organisation_members)")}
-            if "access_role" not in cols:
-                con.execute("ALTER TABLE organisation_members ADD COLUMN access_role TEXT")
-            con.execute("UPDATE organisation_members SET access_role = 'administrator' WHERE access_role IS NULL AND role = 'owner'")
-            con.execute("UPDATE organisation_members SET access_role = 'contributor' WHERE access_role IS NULL")
+            if "role" in cols:   # layout before schema v5 (the v5 rebuild removes "role")
+                if "access_role" not in cols:
+                    con.execute("ALTER TABLE organisation_members ADD COLUMN access_role TEXT")
+                con.execute("UPDATE organisation_members SET access_role = 'administrator' WHERE access_role IS NULL AND role = 'owner'")
+                con.execute("UPDATE organisation_members SET access_role = 'contributor' WHERE access_role IS NULL")
+        with open(SCHEMA_TENANCY, encoding="utf-8") as f:
+            con.executescript(f.read())
+        _upgrade_tenancy(con)
+        with transaction(con):
+            for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS)):
+                have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
+                for col, typ in extra.items():
+                    if col not in have:
+                        con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {typ}")
+            for o in rows(con, "SELECT id, name, created_at FROM organisations WHERE slug IS NULL OR updated_at IS NULL"):
+                con.execute("UPDATE organisations SET slug = COALESCE(slug, ?), updated_at = COALESCE(updated_at, ?) WHERE id = ?",
+                            (make_slug(o["name"], o["id"]), o["created_at"], o["id"]))
+            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_organisations_slug ON organisations(slug)")
+            _seed_rbac(con)
             for v in range(1, SCHEMA_VERSION + 1):
                 if not con.execute("SELECT 1 FROM schema_migrations WHERE version = ?", (v,)).fetchone():
                     con.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (v, now()))
@@ -228,8 +338,24 @@ def row(con, sql, args=()):
     return dict(r) if r else None
 
 
+_SECRET_KEY = re.compile(r"(password|passwd|secret|token|authorization|cookie|code_verifier|^code$)", re.I)
+
+
+def _redact(v):
+    if isinstance(v, dict):
+        return {k: ("[removed]" if _SECRET_KEY.search(str(k)) else _redact(x)) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_redact(x) for x in v]
+    return v
+
+
 def audit(con, user_id, company_id, action, entity=None, entity_id=None, detail=None, ip=None, organisation_id=None):
-    """Append-only audit trail of security-relevant and data-changing actions."""
+    """Append-only audit trail of security-relevant and data-changing actions (UPDATE/DELETE are refused by triggers).
+    The tenant is taken from the company when not given. Keys that look like secrets are never written."""
+    if organisation_id is None and company_id:
+        r = con.execute("SELECT organisation_id FROM companies WHERE id = ?", (company_id,)).fetchone()
+        organisation_id = r[0] if r else None
+    detail = _redact(detail)
     con.execute("INSERT INTO audit_log(id, at, user_id, organisation_id, company_id, action, entity, entity_id, detail_json, ip) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (new_id(), now(), user_id, organisation_id, company_id, action, entity, entity_id, jdump(detail), ip))

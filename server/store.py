@@ -22,8 +22,7 @@ class Conflict(Exception):
     pass
 
 
-SESSION_DAYS = 14
-LOCK_AFTER, LOCK_MINUTES = 8, 15
+MAX_OWNED_TENANTS = 10
 
 STATES = ["Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh",
           "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa", "Gujarat", "Haryana",
@@ -45,108 +44,80 @@ def today():
     return dt.date.today()
 
 
-# ---------------------------------------------------------------- accounts
-def register(con, email, password, name, ip=None):
+# ---------------------------------------------------------------- tenants (sign-in itself is server/auth.py)
+def create_tenant(con, user, name, ip=None):
+    """A new organisation with the user as its owner (company scope: all). Default permissions apply until changed."""
     e = {}
-    email = S.clean_text(email, "email", e, required=True, max_len=254, pattern=S.EMAIL_RE, pattern_msg="Enter a valid email address.")
-    name = S.clean_text(name, "name", e, required=True, max_len=100)
-    if not isinstance(password, str) or len(password) < 10 or len(password) > 200:
-        e["password"] = "Use at least 10 characters."
+    name = S.clean_text(name, "name", e, required=True, max_len=120)
     if e:
         raise S.ValidationError(e)
-    email = email.lower()
     with D.transaction(con):
-        if D.row(con, "SELECT 1 FROM users WHERE email = ?", (email,)):
-            raise S.ValidationError({"email": "An account with this email already exists. Sign in instead."})
-        uid, oid, ts = D.new_id(), D.new_id(), D.now()
-        con.execute("INSERT INTO users(id, email, name, password_hash, created_at, updated_at) VALUES (?,?,?,?,?,?)",
-                    (uid, email, name, S.hash_password(password), ts, ts))
-        con.execute("INSERT INTO organisations(id, name, created_at) VALUES (?,?,?)", (oid, f"{name}'s workspace", ts))
-        con.execute("INSERT INTO organisation_members(organisation_id, user_id, role, access_role, created_at) VALUES (?,?,?,?,?)", (oid, uid, "owner", "administrator", ts))
-        D.audit(con, uid, None, "user.register", "user", uid, None, ip, oid)
-    return D.row(con, "SELECT * FROM users WHERE id = ?", (uid,))
+        owned = D.row(con, "SELECT COUNT(*) AS n FROM organisation_members WHERE user_id = ? AND access_role = 'tenant_owner'", (user["id"],))["n"]
+        if owned >= MAX_OWNED_TENANTS:
+            raise S.ValidationError({"name": f"You already own {owned} organisations, the most allowed."})
+        oid, ts = D.new_id(), D.now()
+        con.execute("INSERT INTO organisations(id, name, slug, status, settings_json, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",
+                    (oid, name, D.make_slug(name, oid), "active", D.jdump({}), ts, ts))
+        con.execute("INSERT INTO organisation_members(id, organisation_id, user_id, access_role, company_scope, status, created_at, updated_at) "
+                    "VALUES (?,?,?,?,?,?,?,?)", (D.new_id(), oid, user["id"], "tenant_owner", "all", "active", ts, ts))
+        D.audit(con, user["id"], None, "tenant.create", "organisation", oid, {"name": name}, ip, oid)
+    return D.row(con, "SELECT * FROM organisations WHERE id = ?", (oid,))
 
 
-def authenticate(con, email, password, ip=None):
-    email = (email or "").strip().lower()[:254]
-    u = D.row(con, "SELECT * FROM users WHERE email = ?", (email,))
-    if not u:
-        S.verify_password(password or "", S.DUMMY_HASH)
-        raise Forbidden("Email or password is incorrect.")
-    if u["locked_until"] and u["locked_until"] > D.now():
-        raise Forbidden("Too many failed attempts. Try again in a few minutes.")
-    if not S.verify_password(password or "", u["password_hash"]):
-        # committed before raising: the failure count must survive the error response
-        with D.transaction(con):
-            n = D.row(con, "SELECT failed_logins FROM users WHERE id = ?", (u["id"],))["failed_logins"] + 1
-            lock = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=LOCK_MINUTES)).replace(microsecond=0).isoformat() if n >= LOCK_AFTER else None
-            con.execute("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?", (0 if lock else n, lock, u["id"]))
-            D.audit(con, u["id"], None, "user.login_failed", "user", u["id"], {"locked": bool(lock)}, ip)
-        raise Forbidden("Email or password is incorrect.")
-    with D.transaction(con):
-        con.execute("UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = ? WHERE id = ?", (D.now(), u["id"]))
-        D.audit(con, u["id"], None, "user.login", "user", u["id"], None, ip)
-    return u
-
-
-def create_session(con, user_id, ua, ip):
-    token, csrf = S.new_token(), S.new_token()
-    ts = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
-    with D.transaction(con):
-        con.execute("DELETE FROM sessions WHERE expires_at < ?", (ts.isoformat(),))
-        con.execute("INSERT INTO sessions(id, user_id, csrf_token, created_at, expires_at, last_seen_at, user_agent, ip) VALUES (?,?,?,?,?,?,?,?)",
-                    (S.token_id(token), user_id, csrf, ts.isoformat(), (ts + dt.timedelta(days=SESSION_DAYS)).isoformat(),
-                     ts.isoformat(), (ua or "")[:200], ip))
-    return token, csrf
-
-
-def session_user(con, token):
-    if not token:
-        return None, None
-    s = D.row(con, "SELECT * FROM sessions WHERE id = ?", (S.token_id(token),))
-    if not s or s["expires_at"] < D.now():
-        return None, None
-    u = D.row(con, "SELECT id, email, name, role, created_at FROM users WHERE id = ?", (s["user_id"],))
-    return u, s
-
-
-def end_session(con, token):
-    with D.transaction(con):
-        con.execute("DELETE FROM sessions WHERE id = ?", (S.token_id(token),))
-
-
-def org_of(con, user_id):
-    r = D.row(con, "SELECT organisation_id FROM organisation_members WHERE user_id = ? ORDER BY created_at LIMIT 1", (user_id,))
-    return r["organisation_id"]
+def tenant_for_create(con, user, tenant_id=None):
+    """The organisation a new company goes into. tenant_id comes from the browser, so it is only a choice among the
+    organisations where this user may create companies; with one such organisation it may be left out."""
+    from . import access as AC
+    allowed = [m["organisation_id"] for m in D.rows(con, "SELECT organisation_id FROM organisation_members WHERE user_id = ? ORDER BY created_at",
+                                                    (user["id"],)) if AC.can_tenant(con, user, m["organisation_id"], "company.create")]
+    if tenant_id:
+        if tenant_id in allowed:
+            return tenant_id
+        if AC.membership(con, user["id"], tenant_id):
+            raise AC.Denied("Your role does not allow creating companies in this organisation.")
+        raise NotFound()
+    if len(allowed) == 1:
+        return allowed[0]
+    if not allowed:
+        raise AC.Denied("Your role does not allow creating companies. Ask your organisation's administrator, or create your own organisation.")
+    raise S.ValidationError({"tenant_id": "Choose the organisation this company belongs to."})
 
 
 # ---------------------------------------------------------------- access control
 def company_for(con, user, company_id):
-    """The only way to load a company for a user. Unknown, foreign or archived companies all give 404."""
+    """The only way to load a company for a user. Unknown, foreign, unassigned or archived companies all give 404, so
+    the answer never reveals that a company exists in another organisation."""
+    from . import access as AC
     if not isinstance(company_id, str) or len(company_id) > 64:
         raise NotFound()
-    c = D.row(con, "SELECT c.* FROM companies c JOIN organisation_members m ON m.organisation_id = c.organisation_id "
-                   "WHERE c.id = ? AND m.user_id = ? AND c.company_status = 'active'", (company_id, user["id"]))
-    if not c:
+    c = D.row(con, "SELECT * FROM companies WHERE id = ? AND company_status = 'active'", (company_id,))
+    if not c or not AC.has_company_access(con, user["id"], c):
         raise NotFound()
     return c
 
 
 def editable(con, user, company_id):
-    """company_for() plus the 'company.edit' permission (administrators and compliance managers)."""
+    """company_for() plus the 'company.update' permission."""
     from . import access as AC
     c = company_for(con, user, company_id)
-    AC.require(con, user, c, "company.edit")
+    AC.require(con, user, c, "company.update")
     return c
 
 
-def list_companies(con, user):
-    cs = D.rows(con, "SELECT c.* FROM companies c JOIN organisation_members m ON m.organisation_id = c.organisation_id "
-                     "WHERE m.user_id = ? AND c.company_status = 'active' ORDER BY c.is_sample, c.created_at", (user["id"],))
+def list_companies(con, user, tenant_id=None):
+    from . import access as AC
+    from . import rbac as R
+    cs = D.rows(con, "SELECT c.*, o.name AS organisation_name FROM companies c JOIN organisations o ON o.id = c.organisation_id "
+                     "WHERE c.company_status = 'active' AND " + AC.COMPANY_ACCESS_SQL + (" AND c.organisation_id = ?" if tenant_id else "")
+                     + " ORDER BY c.is_sample, c.created_at", (user["id"], *((tenant_id,) if tenant_id else ())))
     for c in cs:
         a = A.latest_completed(con, c["id"])
         c["assessment"] = {"version": a["assessment_version"], "completed_at": a["completed_at"],
                            "summary": D.jload(a["summary_json"])} if a else None
+        role = AC.role_for(con, user, c)
+        c["my_role"] = role
+        c["my_role_label"] = R.ROLE_LABEL.get(role, role)
+        c["permissions"] = sorted(AC.company_perms(con, user["id"], c))
     return cs
 
 
@@ -264,7 +235,8 @@ def reassess(con, kb, company, user_id, reason, ip=None):
 
 
 # ---------------------------------------------------------------- companies
-def create_company(con, kb, user, data, ip=None):
+def create_company(con, kb, user, data, ip=None, tenant_id=None):
+    org = tenant_for_create(con, user, tenant_id or data.get("tenant_id"))
     e = {}
     fields = _company_fields(data, e)
     dirs, shs, fins = [], [], []
@@ -292,7 +264,6 @@ def create_company(con, kb, user, data, ip=None):
             e[f"financials[{i}].{k}"] = v
     if e:
         raise S.ValidationError(e)
-    org = org_of(con, user["id"])
     cid, ts = D.new_id(), D.now()
     with D.transaction(con):
         cols = list(fields)

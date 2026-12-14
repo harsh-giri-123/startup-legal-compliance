@@ -673,7 +673,7 @@ function drawNav(r){
  const badge = id => P2.on ? (P2.badge ? P2.badge(id) : 0) : id === 'obligations' ? attn : 0;
  if (P2.on && P2.navOf) r = P2.navOf(r);
  $('#nav').innerHTML = [...(P2.on ? P2.nav() : NAV), ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => { const n = badge(id); return `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${n ? `<span class="n">${n}</span>` : ''}</a>`; }).join('')).join('');
- $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + '<option value="__new">+ Add a company</option>';
+ $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + (!P2.on || P2.tcan('company.create') ? '<option value="__new">+ Add a company</option>' : '');
  $('#admin').checked = !!S.admin;
  $('#theme').innerHTML = themeSeg(false);
  const st = P2.on ? P2.sampleStatus() : SEED?.status(); $('#demoflag').innerHTML = st?.loaded ? `<a class="pill or" href="#settings" title="Fictional sample data is loaded">Demo data loaded</a>` : '';
@@ -689,6 +689,9 @@ function render(){
  if (c && !c.account) S.done[c.id] ||= {};
  A = c && KB && (!c.account || c.server) ? activities(c) : null;
  if ((NEEDS_CO.includes(r) || (P2.on && window.P4?.NEEDS_CO.includes(r))) && !c) r = 'home';
+ const shell = !!(P2.on && window.AUTH && AUTH.isShell(r));   // sign-in pages: no workspace, no sidebar
+ document.body.dataset.shell = shell ? 'auth' : 'app';
+ if (shell){ $('#main').innerHTML = AUTH.page(r, AUTH.wrapInner(r, V[r]())); W = null; return; }
  drawNav(r);
  const demo = c?.sample ? `<div class="banner demo" role="note"><span><b>Demo Environment</b> – You are viewing fictional sample company data.</span><button class="btn sm ghost" data-sample="remove">Remove demo data</button></div>` : '';
  $('#main').innerHTML = `<div class="wrap">${demo}${V[r]()}</div>`;
@@ -746,5 +749,5 @@ Promise.all([fetch('kb.json').then(r => { if (!r.ok) throw new Error(r.status); 
  window.__LOT = {evaluate, compute, KB, activities, facts, seed: SEED, state: () => S};   // exposed for automated parity tests
  if (account) await P2.attach({V, render, toast, esc, $, iso, pd, fmt, fmtS, inr, TODAY, ic, listOf, rank, themeSeg, openDetail, CUR, getS: () => S, getA: () => A, KB: () => KB, arg: () => RARG});
  render();
-}).catch(e => { $('#main').innerHTML = `<div class="wrap"><h1>Couldn't load the legal database</h1><p class="mute">kb.json failed to load (${esc(e.message)}).</p></div>`; });
+}).catch(e => { document.body.dataset.shell = 'app'; $('#main').innerHTML = `<div class="wrap"><h1>Couldn't load the legal database</h1><p class="mute">kb.json failed to load (${esc(e.message)}).</p></div>`; });
 }

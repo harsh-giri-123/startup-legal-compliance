@@ -1,0 +1,120 @@
+{
+  "realm": "legalops",
+  "displayName": "Legally on Track",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": true,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "editUsernameAllowed": false,
+  "rememberMe": true,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 5,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "minimumQuickLoginWaitSeconds": 60,
+  "quickLoginCheckMilliSeconds": 1000,
+  "maxDeltaTimeSeconds": 43200,
+  "passwordPolicy": "length(12) and maxLength(128) and notUsername and notEmail and passwordHistory(3)",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "revokeRefreshToken": true,
+  "refreshTokenMaxReuse": 0,
+  "otpPolicyType": "totp",
+  "otpPolicyAlgorithm": "HmacSHA1",
+  "otpPolicyDigits": 6,
+  "otpPolicyPeriod": 30,
+  "eventsEnabled": true,
+  "eventsExpiration": 7776000,
+  "enabledEventTypes": ["LOGIN", "LOGIN_ERROR", "LOGOUT", "REGISTER", "REGISTER_ERROR", "UPDATE_PASSWORD", "RESET_PASSWORD",
+                        "VERIFY_EMAIL", "UPDATE_TOTP", "REMOVE_TOTP", "CODE_TO_TOKEN_ERROR", "REFRESH_TOKEN_ERROR"],
+  "adminEventsEnabled": true,
+  "adminEventsDetailsEnabled": false,
+  "smtpServer": {
+    "host": "${LEGALOPS_SMTP_HOST:}",
+    "port": "${LEGALOPS_SMTP_PORT:587}",
+    "from": "${LEGALOPS_SMTP_FROM:}",
+    "fromDisplayName": "Legally on Track",
+    "starttls": "${LEGALOPS_SMTP_STARTTLS:true}",
+    "auth": "${LEGALOPS_SMTP_AUTH:true}",
+    "user": "${LEGALOPS_SMTP_USER:}",
+    "password": "${LEGALOPS_SMTP_PASSWORD:}"
+  },
+  "roles": {
+    "realm": [
+      {"name": "platform_super_admin", "description": "Legally on Track platform administrator: legal rule review, template approval, job control, cross-tenant support views. Never a tenant role."},
+      {"name": "platform_support", "description": "Legally on Track support: read-only platform administration views. Never a tenant role."}
+    ]
+  },
+  "groups": [
+    {"name": "platform-admins", "path": "/platform-admins", "realmRoles": ["platform_super_admin"]},
+    {"name": "platform-support", "path": "/platform-support", "realmRoles": ["platform_support"]}
+  ],
+  "clients": [
+    {
+      "clientId": "legalops-web",
+      "name": "Legally on Track (web application)",
+      "description": "Server-side OIDC client (backend for frontend). Confidential, Authorization Code + PKCE (S256).",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${LEGALOPS_CLIENT_SECRET}",
+      "rootUrl": "${LEGALOPS_APP_URL}",
+      "baseUrl": "/",
+      "redirectUris": ["${LEGALOPS_APP_URL}/api/auth/callback"],
+      "webOrigins": ["${LEGALOPS_APP_URL}"],
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": false,
+      "fullScopeAllowed": true,
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "${LEGALOPS_APP_URL}/*",
+        "backchannel.logout.url": "${LEGALOPS_APP_BACKCHANNEL_URL}/api/auth/backchannel-logout",
+        "backchannel.logout.session.required": "true",
+        "backchannel.logout.revoke.offline.tokens": "true",
+        "use.refresh.tokens": "true",
+        "client_credentials.use_refresh_token": "false"
+      },
+      "protocolMappers": [
+        {
+          "name": "legalops-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {"included.client.audience": "legalops-api", "access.token.claim": "true", "id.token.claim": "false",
+                     "introspection.token.claim": "true"}
+        },
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "consentRequired": false,
+          "config": {"claim.name": "groups", "full.path": "false", "access.token.claim": "true", "id.token.claim": "false",
+                     "userinfo.token.claim": "false", "introspection.token.claim": "true"}
+        }
+      ]
+    },
+    {
+      "clientId": "legalops-api",
+      "name": "Legally on Track API (audience only)",
+      "description": "Resource server identifier. Access tokens for the API carry it in aud. No flows enabled.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    }
+  ]
+}

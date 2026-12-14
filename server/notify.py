@@ -91,16 +91,16 @@ def create(con, user_id, company_id, task_id, ntype, title, message, dedupe_key,
 
 
 def _members(con, company, roles=None):
-    ms = AC.members(con, company["organisation_id"])
+    """Active members who can currently access this company (suspended, removed and unassigned people get nothing)."""
+    ms = AC.company_members(con, company)
     return [m for m in ms if roles is None or m["access_role"] in roles]
 
 
 def _responsible(con, company, task):
-    """The assignee (if a workspace member), otherwise administrators and compliance managers."""
-    if task.get("assigned_user_id") and D.row(con, "SELECT 1 FROM organisation_members WHERE organisation_id = ? AND user_id = ?",
-                                              (company["organisation_id"], task["assigned_user_id"])):
+    """The assignee (if they can still access the company), otherwise the people who manage its compliance."""
+    if task.get("assigned_user_id") and AC.has_company_access(con, task["assigned_user_id"], company):
         return [task["assigned_user_id"]]
-    return [m["id"] for m in _members(con, company, {"administrator", "compliance_manager"})]
+    return [m["id"] for m in AC.company_members(con, company, "compliance.update")]
 
 
 def after_sync(con, kb, company, stats, actor_id):
@@ -121,7 +121,7 @@ def after_sync(con, kb, company, stats, actor_id):
 
 
 def task_event(con, company, task, actor, ntype, message):
-    targets = set(_responsible(con, company, task)) | {m["id"] for m in _members(con, company, {"administrator"})}
+    targets = set(_responsible(con, company, task)) | {m["id"] for m in _members(con, company, {"tenant_owner", "tenant_admin"})}
     targets.discard(actor["id"])
     for uid in targets:
         create(con, uid, company["id"], task["id"], ntype, f"{task['task_title']}", f"{company['company_name']}: {message} by {actor['name']}.",
@@ -180,11 +180,11 @@ def run_reminders(con, today=None):
 def listing(con, user, limit=50, unread_only=False):
     q = ("SELECT n.id, n.company_id, n.task_id, n.notification_type, n.title, n.message, n.created_at, n.read_at, n.is_sample, "
          "c.company_name FROM notifications n LEFT JOIN companies c ON c.id = n.company_id "
-         "JOIN organisation_members m ON m.user_id = n.user_id AND (c.id IS NULL OR m.organisation_id = c.organisation_id) "
-         "WHERE n.user_id = ?" + (" AND n.read_at IS NULL" if unread_only else "") + " GROUP BY n.id ORDER BY n.created_at DESC, n.rowid DESC LIMIT ?")
-    items = D.rows(con, q, (user["id"], int(limit)))
-    unread = D.row(con, "SELECT COUNT(*) AS n FROM notifications n JOIN companies c ON c.id = n.company_id JOIN organisation_members m "
-                        "ON m.organisation_id = c.organisation_id AND m.user_id = n.user_id WHERE n.user_id = ? AND n.read_at IS NULL", (user["id"],))["n"]
+         "WHERE n.user_id = ? AND (c.id IS NULL OR " + AC.COMPANY_ACCESS_SQL + ")" + (" AND n.read_at IS NULL" if unread_only else "")
+         + " ORDER BY n.created_at DESC, n.rowid DESC LIMIT ?")
+    items = D.rows(con, q, (user["id"], user["id"], int(limit)))
+    unread = D.row(con, "SELECT COUNT(*) AS n FROM notifications n JOIN companies c ON c.id = n.company_id "
+                        "WHERE n.user_id = ? AND n.read_at IS NULL AND " + AC.COMPANY_ACCESS_SQL, (user["id"], user["id"]))["n"]
     return {"items": items, "unread": unread}
 
 
@@ -228,6 +228,22 @@ class EmailChannel:
             body += f"Open Legally on Track: {self.app_url}\n\n"
         body += ("You are receiving this because e-mail notifications are switched on in your settings.\n"
                  "This platform tracks compliance tasks; it does not file anything with the government.\n")
+        msg.set_content(body)
+        if self.tls == "ssl":
+            with smtplib.SMTP_SSL(self.host, self.port, context=ssl.create_default_context(), timeout=20) as s:
+                self._auth(s)
+                s.send_message(msg)
+        else:
+            with smtplib.SMTP(self.host, self.port, timeout=20) as s:
+                if self.tls == "starttls":
+                    s.starttls(context=ssl.create_default_context())
+                self._auth(s)
+                s.send_message(msg)
+
+    def send_text(self, to_addr, subject, body):
+        """A plain message that is not a notification (organisation invitations)."""
+        msg = EmailMessage()
+        msg["Subject"], msg["From"], msg["To"] = subject, self.sender, to_addr
         msg.set_content(body)
         if self.tls == "ssl":
             with smtplib.SMTP_SSL(self.host, self.port, context=ssl.create_default_context(), timeout=20) as s:

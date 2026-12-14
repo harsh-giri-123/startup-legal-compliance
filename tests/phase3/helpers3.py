@@ -13,7 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "phase2"))
 sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))
 
-from helpers import ALL_NO, Client, LiveServer  # noqa: E402,F401
+from helpers import ALL_NO, Client, LiveServer, db_user  # noqa: E402,F401
 
 from server import assessment as A  # noqa: E402
 from server import db as D  # noqa: E402
@@ -31,8 +31,8 @@ class DBCase(unittest.TestCase):
         self.path = os.path.join(self.tmp.name, "t.db")
         D.migrate(self.path, KB)
         self.con = D.connect(self.path)
-        self.user = ST.register(self.con, "owner@example.com", "password12345", "Owner")
-        self.org = ST.org_of(self.con, self.user["id"])
+        self.user = db_user(self.con, "owner@example.com", "Owner")
+        self.org = D.row(self.con, "SELECT organisation_id FROM organisation_members WHERE user_id = ?", (self.user["id"],))["organisation_id"]
 
     def tearDown(self):
         self.con.close()

@@ -379,8 +379,7 @@ def _record_for(ctx, oid, key):
 
 
 def _default_assignee(con, c):
-    r = D.row(con, "SELECT 1 FROM organisation_members WHERE organisation_id = ? AND user_id = ?", (c["organisation_id"], c["created_by"]))
-    return c["created_by"] if r else None
+    return c["created_by"] if AC.has_company_access(con, c["created_by"], c) else None
 
 
 # ---------------------------------------------------------------- ComplianceTaskService: reconciliation
@@ -736,12 +735,15 @@ def task_detail(con, kb, user, company, task_id, today=None):
                            "verified_by": users.get(t["verified_by"])},
             "permissions": {"role": role, "can_update": AC.can_update_task(con, user, company, t),
                             "can_manage": AC.can(con, user, company, "task.manage"), "can_note": AC.can(con, user, company, "task.note"),
-                            "can_verify": AC.can(con, user, company, "evidence.verify")},
+                            "can_verify": AC.can(con, user, company, "evidence.verify"),
+                            "can_upload": AC.can_upload_evidence(con, user, company, t),
+                            "can_assign": AC.can(con, user, company, "compliance.assign")},
             "assignees": assignees(con, company)}
 
 
 def assignees(con, company):
-    us = [{"kind": "user", "id": m["id"], "name": m["name"], "role": AC.ROLE_LABEL[m["access_role"]]} for m in AC.members(con, company["organisation_id"])]
+    us = [{"kind": "user", "id": m["id"], "name": m["name"], "role": m["role_label"]} for m in AC.company_members(con, company)
+          if {"compliance.update", "compliance.update_assigned"} & AC.company_perms(con, m["id"], company)]
     ds = [{"kind": "director", "id": d["id"], "name": d["full_name"], "role": "Director (no account)"} for d in
           D.rows(con, "SELECT id, full_name FROM company_directors WHERE company_id = ? AND status = 'active'", (company["id"],))]
     return us + ds
@@ -899,11 +901,11 @@ def assign(con, kb, user, company, task_id, data, ip=None):
     kind, aid = data.get("kind"), data.get("id")
     with D.transaction(con):
         t = _task(con, company["id"], task_id)
-        AC.require(con, user, company, "task.manage")
+        AC.require(con, user, company, "compliance.assign")
         new_u = new_d = None
         if kind == "user":
-            if not D.row(con, "SELECT 1 FROM organisation_members WHERE organisation_id = ? AND user_id = ?", (company["organisation_id"], aid)):
-                raise S.ValidationError({"assignee": "Choose a member of this workspace."})
+            if not isinstance(aid, str) or not any(m["id"] == aid for m in assignees(con, company) if m["kind"] == "user"):
+                raise S.ValidationError({"assignee": "Choose someone who has access to this company and can work on tasks."})
             new_u = aid
         elif kind == "director":
             if not D.row(con, "SELECT 1 FROM company_directors WHERE id = ? AND company_id = ? AND status = 'active'", (aid, company["id"])):

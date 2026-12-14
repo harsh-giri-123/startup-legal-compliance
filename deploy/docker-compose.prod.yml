@@ -1,0 +1,116 @@
+# Production: Caddy (HTTPS) → app (backend + static frontend) and Keycloak (+ Postgres).
+#   cd deploy && docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+# Secrets come from deploy/.env (chmod 600) and deploy/secrets/* (Docker secrets); neither is committed.
+name: legalops
+
+services:
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?set APP_DOMAIN}
+      AUTH_DOMAIN: ${AUTH_DOMAIN:?set AUTH_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app, keycloak]
+    networks: [edge]
+
+  app:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    image: legalops-app:latest
+    restart: unless-stopped
+    environment:
+      LOT_APP_URL: https://${APP_DOMAIN}
+      LOT_SECURE_COOKIES: "1"
+      LOT_TRUSTED_PROXIES: 172.16.0.0/12,10.0.0.0/8,192.168.0.0/16   # Caddy on the Docker network
+      LOT_OIDC_ISSUER: https://${AUTH_DOMAIN}/realms/legalops
+      LOT_OIDC_INTERNAL_URL: http://keycloak:8080                       # server-to-Keycloak calls stay on the private network
+      LOT_OIDC_CLIENT_ID: legalops-web
+      LOT_OIDC_CLIENT_SECRET_FILE: /run/secrets/oidc_client_secret
+      LOT_SESSION_KEY_FILE: /run/secrets/session_key
+      LOT_SMTP_HOST: ${LOT_SMTP_HOST:-}
+      LOT_SMTP_PORT: ${LOT_SMTP_PORT:-587}
+      LOT_SMTP_USER: ${LOT_SMTP_USER:-}
+      LOT_SMTP_PASSWORD: ${LOT_SMTP_PASSWORD:-}
+      LOT_SMTP_FROM: ${LOT_SMTP_FROM:-}
+      LOT_SMTP_TLS: ${LOT_SMTP_TLS:-starttls}
+    secrets: [oidc_client_secret, session_key]
+    volumes: [app_data:/data]
+    depends_on:
+      keycloak: {condition: service_healthy}
+    networks: [edge, backend]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.4
+    restart: unless-stopped
+    command: ["start", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KC_DB_PASSWORD:?set KC_DB_PASSWORD}
+      KC_HOSTNAME: https://${AUTH_DOMAIN}
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HEALTH_ENABLED: "true"
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?set KC_BOOTSTRAP_ADMIN_PASSWORD}
+      # placeholders in the realm import (deploy/keycloak/legalops-realm.json); imported once, skipped if the realm exists
+      LEGALOPS_APP_URL: https://${APP_DOMAIN}
+      LEGALOPS_APP_BACKCHANNEL_URL: http://app:4180
+      LEGALOPS_CLIENT_SECRET: ${LEGALOPS_CLIENT_SECRET:?set LEGALOPS_CLIENT_SECRET}
+      LEGALOPS_SMTP_HOST: ${LEGALOPS_SMTP_HOST:-}
+      LEGALOPS_SMTP_PORT: ${LEGALOPS_SMTP_PORT:-587}
+      LEGALOPS_SMTP_FROM: ${LEGALOPS_SMTP_FROM:-}
+      LEGALOPS_SMTP_USER: ${LEGALOPS_SMTP_USER:-}
+      LEGALOPS_SMTP_PASSWORD: ${LEGALOPS_SMTP_PASSWORD:-}
+      LEGALOPS_SMTP_STARTTLS: ${LEGALOPS_SMTP_STARTTLS:-true}
+      LEGALOPS_SMTP_AUTH: ${LEGALOPS_SMTP_AUTH:-true}
+    volumes:
+      - ./keycloak/legalops-realm.json:/opt/keycloak/data/import/legalops-realm.json:ro
+    ports: ["127.0.0.1:8180:8080"]          # admin console only through an SSH tunnel; the public site blocks /admin
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [edge, backend]
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak -d keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [backend]
+
+secrets:
+  oidc_client_secret: {file: ./secrets/oidc_client_secret}
+  session_key: {file: ./secrets/session_key}
+  postgres_password: {file: ./secrets/postgres_password}
+
+volumes:
+  app_data: {}
+  pg_data: {}
+  caddy_data: {}
+  caddy_config: {}
+
+networks:
+  edge: {}
+  backend: {internal: true}

@@ -6,6 +6,7 @@ import io
 import unittest
 import zipfile
 
+from helpers import join
 from helpers4 import PDF, PNG, LiveServer, UploadClient, days
 
 ROUTE_CO = "/api/companies/{}"
@@ -24,9 +25,7 @@ class DocsAPI(unittest.TestCase):
         cls.B = ROUTE_CO.format(cls.cid)
         # a read-only member of the same workspace, and an outsider
         cls.ro = UploadClient(cls.srv.base)
-        cls.ro.register("readonly4@example.com")
-        s, b = cls.a.post(cls.B + "/members", {"email": "readonly4@example.com", "access_role": "read_only"})
-        assert s in (200, 201), (s, b)
+        join(cls.a, cls.ro, "readonly4@example.com", "viewer")
         cls.out = UploadClient(cls.srv.base)
         cls.out.register("outsider4@example.com")
 
@@ -201,11 +200,8 @@ class TemplateApproval(unittest.TestCase):
     def setUp(self):
         self.srv = LiveServer()
         self.adm = UploadClient(self.srv.base)
+        self.srv.idp.add_user("admin4@example.com", "Admin", roles=["platform_super_admin"])   # a Keycloak realm role
         self.adm.register("admin4@example.com")
-        from server import db as D
-        con = D.connect(self.srv.db)
-        con.execute("UPDATE users SET role = 'admin' WHERE email = 'admin4@example.com'")
-        con.close()
         s, b = self.adm.post("/api/sample-data/load")
         self.B = ROUTE_CO.format(b["ids"]["nexora"])
 

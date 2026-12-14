@@ -484,7 +484,7 @@ def validation_md(v):
 
 
 def stamp_site_assets():
-    """Version the script links in site/index.html with a hash of each file, so a browser
+    """Version the script and stylesheet links in site/index.html with a hash of each file, so a browser
     never pairs a new page with an old cached script. Only the ?v= query is touched."""
     import hashlib
     page = out("site", "index.html")
@@ -496,6 +496,11 @@ def stamp_site_assets():
             return f'<script src="{m.group(1)}?v={hashlib.sha256(g.read()).hexdigest()[:10]}"></script>'
 
     new = re.sub(r'<script src="([\w.-]+\.js)(?:\?v=[0-9a-f]+)?"></script>', ver, html)
+
+    def ver_css(m):
+        with open(out("site", m.group(1)), "rb") as g:
+            return f'<link rel="stylesheet" href="{m.group(1)}?v={hashlib.sha256(g.read()).hexdigest()[:10]}">'
+    new = re.sub(r'<link rel="stylesheet" href="([\w.-]+\.css)(?:\?v=[0-9a-f]+)?">', ver_css, new)
     if new != html:
         with open(page, "w", encoding="utf-8") as f:
             f.write(new)

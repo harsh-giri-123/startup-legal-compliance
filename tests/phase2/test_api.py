@@ -77,24 +77,23 @@ class Api(unittest.TestCase):
         for p in ("/../server/db.py", "/%2e%2e/server/db.py", "/.git/config", "/kb.json/../../README.md"):
             self.assertEqual(c.get(p, raw=True)[0], 404, p)
 
-    def test_register_login_logout(self):
+    def test_sign_in_and_logout(self):
         c = self.srv.client()
-        s, b = c.post("/api/auth/register", {"email": "short@example.com", "password": "short", "name": "x"})
-        self.assertEqual(s, 422)
-        self.assertIn("password", b["fields"])
+        self.assertEqual(c.get("/api/auth/me")[1]["user"], None)
+        self.assertEqual(c.post("/api/auth/register", {"email": "x@example.com", "password": "long enough pw"})[0], 404)   # no local passwords
         c.register(f"auth{self.n}@example.com")
-        self.assertEqual(c.get("/api/auth/me")[1]["user"]["email"], f"auth{self.n}@example.com")
-        s, b = c.post("/api/auth/register", {"email": f"auth{self.n}@example.com", "password": "another long pw", "name": "x"})
-        self.assertEqual(s, 422)
-        self.assertEqual(c.post("/api/auth/logout")[0], 200)
+        me = c.get("/api/auth/me")[1]
+        self.assertEqual(me["user"]["email"], f"auth{self.n}@example.com")
+        self.assertEqual(len(me["tenants"]), 1)
+        self.assertEqual(me["tenants"][0]["my_role"], "tenant_owner")
+        s, b = c.post("/api/auth/logout")
+        self.assertEqual(s, 200)
+        self.assertTrue(b["logout_url"].startswith(self.srv.idp.issuer + "/protocol/openid-connect/logout?"))
+        self.assertIn("id_token_hint=", b["logout_url"])
         self.assertEqual(c.get("/api/companies")[0], 401)
-        d = self.srv.client()
-        self.assertEqual(d.post("/api/auth/login", {"email": f"auth{self.n}@example.com", "password": "wrong password"})[0], 403)
-        s, b = d.post("/api/auth/login", {"email": f"AUTH{self.n}@example.com", "password": "correct horse battery"})
-        self.assertEqual(s, 200, b)
         con = self.db()
-        self.assertIsNone(D.row(con, "SELECT 1 FROM users WHERE password_hash LIKE '%correct horse%'"))
-        self.assertTrue(D.row(con, "SELECT password_hash FROM users WHERE email = ?", (f"auth{self.n}@example.com",))["password_hash"].startswith("scrypt$"))
+        cols = {r["name"] for r in con.execute("PRAGMA table_info(users)")}
+        self.assertFalse(cols & {"password_hash", "failed_logins", "locked_until"})
 
     def test_csrf_and_origin_required(self):
         c = self.user()
@@ -320,8 +319,9 @@ class Api(unittest.TestCase):
         self.complete(c, cid)
         self.assertEqual(c.get("/api/admin/companies")[0], 404)
         con = self.db()
-        with D.transaction(con):
-            con.execute("UPDATE users SET role = 'admin' WHERE email = ?", (f"user{self.n}adm@example.com",))
+        idp = self.srv.idp                                  # platform roles are Keycloak realm roles, applied at sign-in
+        idp.users[idp.sub_for(f"user{self.n}adm@example.com")]["roles"] = ["platform_super_admin"]
+        c.login(f"user{self.n}adm@example.com")
         s, b = c.get("/api/admin/companies")
         self.assertEqual(s, 200)
         s, b = c.get(f"/api/admin/companies/{cid}")
@@ -369,27 +369,18 @@ class Api(unittest.TestCase):
 
 
 class RateLimits(unittest.TestCase):
-    def test_login_rate_limit_and_lockout(self):
+    def test_sign_in_and_organisation_creation_are_rate_limited(self):
         srv = LiveServer(login_limit=(3, 300), register_limit=(2, 3600))
         try:
-            c = srv.client()
-            c.register("rl@example.com")
-            srv.client().register("rl2@example.com")
-            s, _ = srv.client().post("/api/auth/register", {"email": "rl3@example.com", "password": "long enough pw", "name": "x"})
-            self.assertEqual(s, 429)
-            codes = [srv.client().post("/api/auth/login", {"email": "rl@example.com", "password": "bad password!"})[0] for _ in range(4)]
-            self.assertEqual(codes, [403, 403, 403, 429])
+            codes = [srv.client().get("/api/auth/login", raw=True)[0] for _ in range(4)]
+            self.assertEqual(codes, [302, 302, 302, 429])
         finally:
             srv.close()
-
-    def test_account_lockout_after_repeated_failures(self):
-        srv = LiveServer()
+        srv = LiveServer(register_limit=(2, 3600))
         try:
-            srv.client().register("lock@example.com")
-            for _ in range(8):
-                srv.client().post("/api/auth/login", {"email": "lock@example.com", "password": "bad password!"})
-            s, b = srv.client().post("/api/auth/login", {"email": "lock@example.com", "password": "correct horse battery"})
-            self.assertEqual(s, 429)                       # locked even with the right password, for 15 minutes
+            c = srv.client()
+            c.login("rl@example.com")
+            self.assertEqual([c.post("/api/tenants", {"name": f"Org {i}"})[0] for i in range(3)], [201, 201, 429])
         finally:
             srv.close()
 

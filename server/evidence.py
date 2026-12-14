@@ -139,7 +139,7 @@ def upload(con, db_path, user, company, task_id, data: bytes, file_name, categor
         raise S.ValidationError(e)
     t = _task(con, company["id"], task_id)
     if not sample:
-        AC.require_task_update(con, user, company, t)
+        AC.require_evidence_upload(con, user, company, t)
     if replaces:
         old = D.row(con, "SELECT task_id FROM evidence WHERE id = ? AND company_id = ?", (replaces, company["id"]))
         if not old or old["task_id"] != t["id"]:

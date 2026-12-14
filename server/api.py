@@ -25,6 +25,8 @@ from urllib.parse import parse_qs, urlsplit
 
 from . import access as AC
 from . import assessment as A
+from . import auth as AU
+from . import oidc as O
 from . import db as D
 from . import report as R
 from . import sample as SAMPLE
@@ -40,6 +42,33 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SITE = os.path.join(ROOT, "site")
 MAX_BODY = 256 * 1024
 COOKIE = "lot_session"
+LOGIN_COOKIE = "lot_oidc"          # binds an OIDC sign-in in progress to the browser that started it (10 minutes)
+def _trusted_proxies():
+    """LOT_TRUSTED_PROXIES: comma-separated addresses or networks of the reverse proxy (in Docker the proxy is not on
+    loopback, e.g. 172.16.0.0/12). Only these may set the client address through X-Forwarded-For."""
+    import ipaddress
+    out = []
+    for part in (os.environ.get("LOT_TRUSTED_PROXIES") or "").split(","):
+        if part.strip():
+            out.append(ipaddress.ip_network(part.strip(), strict=False))
+    return out
+
+
+_PROXIES = _trusted_proxies()
+
+
+def _trusted_proxy(ip):
+    if not _PROXIES:
+        return False
+    import ipaddress
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    return any(a in n for n in _PROXIES)
+
+
+RETURN_TO_RE = re.compile(r"^/(?![/\\])[A-Za-z0-9/_.#?=&%-]{0,300}$")
 
 
 class HttpError(Exception):
@@ -89,12 +118,17 @@ ID = r"([0-9a-f]{32})"
 
 
 class App:
-    def __init__(self, db_path, secure_cookies=False, trust_proxy=True, login_limit=(10, 300), register_limit=(5, 3600)):
+    def __init__(self, db_path, secure_cookies=False, trust_proxy=True, login_limit=(30, 300), register_limit=(20, 3600), oidc=None,
+                 sensitive_limit=(60, 300)):
         self.db_path, self.secure_cookies, self.trust_proxy = db_path, secure_cookies, trust_proxy
         self.kb = get_kb()
         D.migrate(db_path, self.kb)
-        self.login_limit = RateLimiter(*login_limit)
-        self.register_limit = RateLimiter(*register_limit)
+        self.login_limit = RateLimiter(*login_limit)            # sign-in starts and callbacks, per IP
+        self.register_limit = RateLimiter(*register_limit)      # organisation creation, per IP
+        self.sensitive_limit = RateLimiter(*sensitive_limit)    # invitations, membership changes, per IP
+        self.oidc_cfg = oidc if oidc is not None else O.Config.from_env()
+        self.oidc = O.Provider(self.oidc_cfg) if self.oidc_cfg else None
+        self.session_key = S.load_session_key(db_path)
         self.csp = ("default-src 'self'; script-src 'self' " + " ".join(_inline_script_hashes()) +
                     "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; "
                     "base-uri 'none'; form-action 'self'; object-src 'none'")
@@ -114,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
     @property
     def ip(self):
         ip = self.client_address[0]
-        if self.app.trust_proxy and ip in ("127.0.0.1", "::1"):
+        if self.app.trust_proxy and (ip in ("127.0.0.1", "::1") or _trusted_proxy(ip)):
             fwd = self.headers.get("X-Forwarded-For")
             if fwd:
                 ip = fwd.split(",")[-1].strip()[:45]
@@ -160,6 +194,14 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(400, "Expected a JSON object.")
         return data
 
+    def raw_form(self, limit):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            raise HttpError(413, "Request too large.")
+        if not (self.headers.get("Content-Type") or "").startswith("application/x-www-form-urlencoded"):
+            raise HttpError(415, "Send a form.")
+        return self.rfile.read(n)
+
     def raw_body(self, limit):
         """Binary upload body (evidence). Size is checked before reading."""
         try:
@@ -190,11 +232,37 @@ class Handler(BaseHTTPRequestHandler):
                 return v
         return None
 
-    def set_cookie(self, token, max_age):
-        attrs = f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={max_age}"
+    def set_cookie(self, token, max_age, name=COOKIE, path="/", same_site="Strict"):
+        attrs = f"{name}={token}; Path={path}; HttpOnly; SameSite={same_site}; Max-Age={max_age}"
         if self.app.secure_cookies or (self.headers.get("X-Forwarded-Proto") == "https"):
             attrs += "; Secure"
         return ("Set-Cookie", attrs)
+
+    def cookie(self, name):
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            k, _, v = part.strip().partition("=")
+            if k == name and re.fullmatch(r"[A-Za-z0-9_-]{20,100}", v):
+                return v
+        return None
+
+    def bearer(self):
+        a = self.headers.get("Authorization") or ""
+        return a[7:].strip() if a[:7].lower() == "bearer " else None
+
+    def redirect(self, url, extra_headers=()):
+        self.send(302, b"", "text/plain; charset=utf-8", (("Location", url), ("Cache-Control", "no-store")) + tuple(extra_headers))
+
+    def html_page(self, status, title, message, go=None, extra_headers=()):
+        """Minimal server-rendered page for the sign-in callback (no scripts: the CSP stays strict)."""
+        import html
+        meta = f'<meta http-equiv="refresh" content="0;url={html.escape(go)}">' if go else ""
+        body = (f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">{meta}<title>{html.escape(title)}</title>'
+                '<meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+                '<body style="font-family:system-ui,sans-serif;max-width:32rem;margin:4rem auto;padding:0 1rem">'
+                f'<h1 style="font-size:1.3rem">{html.escape(title)}</h1><p>{html.escape(message)}</p>'
+                + (f'<p><a href="{html.escape(go)}">Continue</a></p>' if go else
+                   '<p><a href="/api/auth/login">Try signing in again</a> · <a href="/">Home</a></p>') + '</body></html>').encode()
+        self.send(status, body, "text/html; charset=utf-8", (("Cache-Control", "no-store"),) + tuple(extra_headers))
 
     def check_origin(self):
         origin = self.headers.get("Origin")
@@ -233,15 +301,20 @@ class Handler(BaseHTTPRequestHandler):
                 ctx = {"con": con, "kb": self.app.kb, "query": parse_qs(url.query), "ip": self.ip, "user": None, "session": None}
                 if method != "GET":
                     self.check_origin()
-                user, sess = ST.session_user(con, self.cookie_token())
-                ctx["user"], ctx["session"] = user, sess
+                user, sess, kind = self.authenticate(con, required=auth)
+                ctx["user"], ctx["session"], ctx["auth_kind"] = user, sess, kind
                 if auth:
                     if not user:
-                        raise HttpError(401, "Please sign in.")
-                    if method != "GET" and self.headers.get("X-CSRF-Token") != sess["csrf_token"]:
+                        raise HttpError(401, "Please sign in.", {"reason": "signed_out"})
+                    # cookie sessions need the CSRF header; bearer tokens are not sent automatically by browsers
+                    if kind == "cookie" and method != "GET" and not _same(self.headers.get("X-CSRF-Token"), sess["csrf_token"]):
                         raise HttpError(403, "Your session has expired. Refresh the page and try again.")
-                    if admin and user["role"] != "admin":
-                        raise HttpError(404, "Not found.")
+                    if admin:
+                        roles = set(user["platform_roles"].split())
+                        if not roles & {"platform_super_admin", "platform_support"}:
+                            raise HttpError(404, "Not found.")
+                        if method != "GET" and "platform_super_admin" not in roles:
+                            raise HttpError(403, "Platform support accounts have read-only access.")
                 ctx["body"] = self.body() if method in ("POST", "PUT") and not getattr(fn, "raw", False) else {}
                 return fn(self, ctx, *mt.groups())
             known = any(rx.match(url.path) for _, rx, *_ in ROUTES)
@@ -253,7 +326,10 @@ class Handler(BaseHTTPRequestHandler):
         except ST.NotFound:
             self.json(404, {"error": "Not found."})
         except AC.Denied as e:
-            self.json(403, {"error": str(e)})
+            self.json(403, {"error": str(e), "reason": "forbidden"})
+        except O.OIDCError as e:
+            print(f"OIDC: {e}", flush=True)
+            self.json(503, {"error": "The sign-in service is not reachable right now. Please try again in a minute."})
         except ST.Forbidden as e:
             self.json(403 if "attempts" not in str(e) else 429, {"error": str(e) or "Not allowed."})
         except (BrokenPipeError, ConnectionResetError):
@@ -264,6 +340,20 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             if con is not None:
                 con.close()
+
+    def authenticate(self, con, required=True):
+        """(user, session, kind). A Bearer header wins over the cookie and is the only credential then looked at."""
+        b = self.bearer()
+        if b:
+            if self.app.oidc is None:
+                raise HttpError(401, "Sign-in is not configured on this server.")
+            try:
+                return AU.resolve_bearer(con, self.app.oidc, b, self.ip), None, "bearer"
+            except O.TokenInvalid:
+                raise HttpError(401, "Invalid or expired access token.", {"reason": "invalid_token"},
+                                ) from None
+        user, sess = AU.resolve_cookie(con, self.app.oidc, self.app.session_key, self.cookie_token(), self.ip)
+        return user, sess, ("cookie" if user else None)
 
     # ------------------------------------------------------------ static files
     def static(self, path):
@@ -284,8 +374,15 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # ---------------------------------------------------------------- helpers for handlers
+def _same(a, b):
+    import hmac
+    return isinstance(a, str) and isinstance(b, str) and hmac.compare_digest(a.encode(), b.encode())
+
+
 def _pub_user(u):
-    return {"id": u["id"], "email": u["email"], "name": u["name"], "role": u["role"]}
+    roles = u["platform_roles"].split()
+    return {"id": u["id"], "email": u["email"], "name": u["name"], "email_verified": bool(u["email_verified"]),
+            "platform_roles": roles, "role": "admin" if roles else "member"}
 
 
 def _audit_admin(ctx, action, company_id=None, detail=None):
@@ -308,36 +405,115 @@ def health(h, ctx):
                  "obligations": len(ctx["kb"].obligations)})
 
 
-@route("POST", "/api/auth/register", auth=False)
-def register(h, ctx):
-    h.app.register_limit.check(ctx["ip"])
-    b = ctx["body"]
-    u = ST.register(ctx["con"], b.get("email"), b.get("password"), b.get("name"), ctx["ip"])
-    token, csrf = ST.create_session(ctx["con"], u["id"], h.headers.get("User-Agent"), ctx["ip"])
-    h.json(201, {"user": _pub_user(u), "csrf": csrf}, (h.set_cookie(token, ST.SESSION_DAYS * 86400),))
+def _oidc(h):
+    if h.app.oidc is None:
+        raise HttpError(503, "Sign-in is not configured on this server. The administrator needs to set LOT_OIDC_ISSUER.")
+    return h.app.oidc
 
 
-@route("POST", "/api/auth/login", auth=False)
-def login(h, ctx):
+@route("GET", "/api/auth/config", auth=False)
+def auth_config(h, ctx):
+    p = h.app.oidc
+    links = {k: os.environ.get(f"LOT_{k.upper()}_URL") for k in ("terms", "privacy", "cookies", "disclaimer")}
+    h.json(200, {"configured": bool(p), "registration": bool(p and p.cfg.registration),
+                 "email_hint": os.environ.get("LOT_AUTH_EMAIL_HINT", "1") == "1",
+                 "account_url": p.account_url() if p else None, "reset_url": p.reset_url() if p else None,
+                 "links": {k: v for k, v in links.items() if v and RETURN_TO_RE.match(v) or (v or "").startswith("https://")}})
+
+
+@route("GET", "/api/auth/login", auth=False)
+def auth_login(h, ctx):
+    """Starts the Authorization Code + PKCE flow: 302 to Keycloak (its sign-in or registration page)."""
     h.app.login_limit.check(ctx["ip"])
-    b = ctx["body"]
-    u = ST.authenticate(ctx["con"], b.get("email"), b.get("password"), ctx["ip"])
-    token, csrf = ST.create_session(ctx["con"], u["id"], h.headers.get("User-Agent"), ctx["ip"])
-    h.json(200, {"user": _pub_user(u), "csrf": csrf}, (h.set_cookie(token, ST.SESSION_DAYS * 86400),))
+    p = _oidc(h)
+    ret = (ctx["query"].get("return_to", ["/"])[0] or "/")
+    ret = ret if RETURN_TO_RE.match(ret) else "/"
+    register = ctx["query"].get("register", ["0"])[0] == "1" and p.cfg.registration
+    hint = (ctx["query"].get("login_hint", [""])[0] or "").strip()
+    hint = hint if len(hint) <= 254 and re.fullmatch(S.EMAIL_RE, hint) else None
+    state, nonce, challenge, binding = AU.begin_login(ctx["con"], ret)
+    url = p.authorization_url(state, nonce, challenge, register=register, login_hint=hint)
+    h.redirect(url, (h.set_cookie(binding, AU.LOGIN_STATE_MINUTES * 60, LOGIN_COOKIE, "/api/auth/", "Lax"),))
+
+
+def _auth_error(code):
+    """Where a failed sign-in sends the browser: the sign-in page, which shows a plain message for the code (no details)."""
+    return f"/?auth_error={code}#home"
+
+
+@route("GET", "/api/auth/callback", auth=False)
+def auth_callback(h, ctx):
+    h.app.login_limit.check(ctx["ip"])
+    p = _oidc(h)
+    q = {k: (v[0] if v else None) for k, v in ctx["query"].items()}
+    clear = h.set_cookie("", 0, LOGIN_COOKIE, "/api/auth/", "Lax")
+    st = AU.take_login_state(ctx["con"], q.get("state"), h.cookie(LOGIN_COOKIE))
+    if not st:
+        return h.html_page(400, "Sign-in could not be completed", "This sign-in link has expired or was opened in a different "
+                           "browser. Please start again.", _auth_error("expired"), extra_headers=(clear,))
+    if q.get("error"):
+        msg = "Sign-in was cancelled." if q["error"] == "access_denied" else "The sign-in service reported a problem."
+        return h.html_page(400, "Not signed in", msg, _auth_error("cancelled" if q["error"] == "access_denied" else "provider"), extra_headers=(clear,))
+    code = q.get("code")
+    if not code or len(code) > 4096:
+        return h.html_page(400, "Sign-in could not be completed", "The sign-in response was incomplete.", _auth_error("failed"), extra_headers=(clear,))
+    try:
+        tokens = p.exchange_code(code, st["code_verifier"])
+        idc = p.validate_id(tokens.get("id_token"), st["nonce"])
+        acc = p.validate_access(tokens["access_token"])
+        if idc["sub"] != acc["sub"]:
+            raise O.TokenInvalid("subject mismatch")
+    except (O.InvalidGrant, O.TokenInvalid) as e:
+        with D.transaction(ctx["con"]):
+            D.audit(ctx["con"], None, None, "user.login_failed", "oidc", None, {"reason": str(e) or type(e).__name__}, ctx["ip"])
+        return h.html_page(400, "Sign-in could not be completed", "The sign-in response could not be verified. Please start again.",
+                           _auth_error("failed"), extra_headers=(clear,))
+    try:
+        user = AU.provision(ctx["con"], {**idc, **acc}, ctx["ip"])
+    except ST.Forbidden as e:
+        return h.html_page(403, "Not signed in", str(e), _auth_error("refused"), extra_headers=(clear,))
+    token, _csrf = AU.start_session(ctx["con"], h.app.session_key, user, tokens, idc, acc, h.headers.get("User-Agent"), ctx["ip"])
+    # A small same-site page instead of a 302: the SameSite=Strict session cookie is then sent on the next navigation.
+    h.html_page(200, "Signed in", "Taking you to the app...", st["return_to"] or "/",
+                (clear, h.set_cookie(token, AU.SESSION_MAX_HOURS * 3600)))
 
 
 @route("POST", "/api/auth/logout")
 def logout(h, ctx):
-    ST.end_session(ctx["con"], h.cookie_token())
-    h.json(200, {"ok": True}, (h.set_cookie("", 0),))
+    if ctx["auth_kind"] != "cookie":
+        raise HttpError(400, "Bearer tokens are ended at the identity provider, not here.")
+    id_token = AU.end_session(ctx["con"], h.app.oidc, h.app.session_key, h.cookie_token(), ctx["ip"])
+    url = h.app.oidc.end_session_url(id_token) if h.app.oidc else "/"
+    h.json(200, {"ok": True, "logout_url": url}, (h.set_cookie("", 0),))
+
+
+@route("POST", "/api/auth/backchannel-logout", auth=False)
+def backchannel_logout(h, ctx):
+    """OpenID Connect Back-Channel Logout: Keycloak calls this when a user's session ends there (sign-out elsewhere,
+    admin action, account disabled). Every application session tied to that Keycloak session is deleted."""
+    from urllib.parse import parse_qs as _pq
+    p = _oidc(h)
+    try:
+        form = _pq(h.raw_form(16384).decode("ascii"))
+        n = AU.backchannel_logout(ctx["con"], p, (form.get("logout_token") or [""])[0], ctx["ip"])
+    except (O.TokenInvalid, UnicodeDecodeError, ValueError):
+        return h.json(400, {"error": "invalid_request"})
+    h.json(200, {"sessions_ended": n})
+
+
+backchannel_logout.raw = True
 
 
 @route("GET", "/api/auth/me", auth=False)
 def me(h, ctx):
     u = ctx["user"]
     if not u:
-        return h.json(200, {"user": None})
-    h.json(200, {"user": _pub_user(u), "csrf": ctx["session"]["csrf_token"]})
+        return h.json(200, {"user": None, "configured": bool(h.app.oidc)})
+    from . import tenancy as TN
+    h.json(200, {"user": _pub_user(u), "csrf": ctx["session"]["csrf_token"] if ctx["session"] else None,
+                 "session_expires_at": ctx["session"]["expires_at"] if ctx["session"] else None,
+                 "account_url": h.app.oidc.account_url() if h.app.oidc else None,
+                 "tenants": TN.my_tenants(ctx["con"], u), "invitations": TN.my_invitations(ctx["con"], u)})
 
 
 @route("GET", "/api/meta/onboarding")
@@ -359,7 +535,10 @@ def meta(h, ctx):
 # ---------------------------------------------------------------- companies
 @route("GET", "/api/companies")
 def companies(h, ctx):
-    h.json(200, {"companies": ST.list_companies(ctx["con"], ctx["user"])})
+    tid = (ctx["query"].get("tenant", [None])[0] or None)
+    if tid and not AC.membership(ctx["con"], ctx["user"]["id"], tid):
+        raise ST.NotFound()
+    h.json(200, {"companies": ST.list_companies(ctx["con"], ctx["user"], tid)})
 
 
 @route("POST", "/api/companies")
@@ -380,6 +559,7 @@ def company_update(h, ctx, cid):
 @route("DELETE", f"/api/companies/{ID}")
 def company_archive(h, ctx, cid):
     c = ST.company_for(ctx["con"], ctx["user"], cid)
+    AC.require(ctx["con"], ctx["user"], c, "company.delete")
     with D.transaction(ctx["con"]):
         ctx["con"].execute("UPDATE companies SET company_status = 'archived', updated_at = ? WHERE id = ?", (D.now(), cid))
         D.audit(ctx["con"], ctx["user"]["id"], cid, "company.archive", "company", cid, {"name": c["company_name"]}, ctx["ip"])
@@ -487,19 +667,25 @@ def c_del(h, ctx, cid, oid, cycle):
 
 
 # ---------------------------------------------------------------- sample data
+def _sample_tenant(ctx):
+    """Sample companies are created and removed only in an organisation where the user may create companies."""
+    tid = ctx["query"].get("tenant", [None])[0] or ctx["body"].get("tenant_id")
+    return ST.tenant_for_create(ctx["con"], ctx["user"], tid)
+
+
 @route("GET", "/api/sample-data")
 def sd_status(h, ctx):
-    h.json(200, SAMPLE.status(ctx["con"], ST.org_of(ctx["con"], ctx["user"]["id"])))
+    h.json(200, SAMPLE.status(ctx["con"], _sample_tenant(ctx)))
 
 
 @route("POST", "/api/sample-data/load")
 def sd_load(h, ctx):
-    h.json(200, SAMPLE.load(ctx["con"], ctx["kb"], ctx["user"]["id"], ST.org_of(ctx["con"], ctx["user"]["id"]), ip=ctx["ip"], db_path=h.app.db_path))
+    h.json(200, SAMPLE.load(ctx["con"], ctx["kb"], ctx["user"]["id"], _sample_tenant(ctx), ip=ctx["ip"], db_path=h.app.db_path))
 
 
 @route("POST", "/api/sample-data/remove")
 def sd_remove(h, ctx):
-    h.json(200, SAMPLE.remove(ctx["con"], ctx["user"]["id"], ST.org_of(ctx["con"], ctx["user"]["id"]), ctx["ip"], db_path=h.app.db_path))
+    h.json(200, SAMPLE.remove(ctx["con"], ctx["user"]["id"], _sample_tenant(ctx), ctx["ip"], db_path=h.app.db_path))
 
 
 # ---------------------------------------------------------------- administration (role admin; every read is audited)
@@ -639,8 +825,8 @@ def adm_audit(h, ctx):
     h.json(200, {"audit": rows})
 
 
-def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, worker=False, worker_interval=900, **limits):
-    app = App(db_path, secure_cookies=secure_cookies, **limits)
+def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, worker=False, worker_interval=900, oidc=None, **limits):
+    app = App(db_path, secure_cookies=secure_cookies, oidc=oidc, **limits)
     handler = type("BoundHandler", (Handler,), {"app": app})
     srv = ThreadingHTTPServer((host, port), handler)
     srv.daemon_threads = True
@@ -654,3 +840,4 @@ def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, work
 
 from . import api_p3  # noqa: E402,F401  (registers the Phase 3 routes)
 from . import api_p4  # noqa: E402,F401  (registers the Phase 4 routes)
+from . import api_tenants  # noqa: E402,F401  (organisations, users, invitations, company access, roles, audit)

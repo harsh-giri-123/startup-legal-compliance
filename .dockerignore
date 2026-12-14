@@ -1,0 +1,9 @@
+.git
+var
+tests
+docs
+deploy/secrets
+deploy/.env
+**/__pycache__
+*.pyc
+.venv

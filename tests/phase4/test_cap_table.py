@@ -7,6 +7,7 @@ import tempfile
 import threading
 import unittest
 
+from helpers import db_user
 from helpers4 import CE, D, KB, PDF, S, SH, ST, DBCase, LiveServer, UploadClient, days
 
 from server import share_reports as RP
@@ -341,12 +342,11 @@ class Workflows(CapCase):
         self.initial()
         inv = self.holder("Investor A")
         r = self.allot(inv, 100, date=days(-3))
-        m = ST.register(self.con, "cm@example.com", "password12345", "Manager")
-        self.con.execute("INSERT INTO organisation_members(organisation_id, user_id, role, access_role, created_at) VALUES (?,?,?,?,?)",
-                         (self.org, m["id"], "member", "compliance_manager", D.now()))
-        ro = ST.register(self.con, "ro@example.com", "password12345", "Reader")
-        self.con.execute("INSERT INTO organisation_members(organisation_id, user_id, role, access_role, created_at) VALUES (?,?,?,?,?)",
-                         (self.org, ro["id"], "member", "read_only", D.now()))
+        m = db_user(self.con, "cm@example.com", "Manager")
+        ro = db_user(self.con, "ro@example.com", "Reader")
+        for uid, role in ((m["id"], "compliance_manager"), (ro["id"], "viewer")):
+            self.con.execute("INSERT INTO organisation_members(id, organisation_id, user_id, access_role, company_scope, status, created_at, updated_at) "
+                             "VALUES (?,?,?,?,?,?,?,?)", (D.new_id(), self.org, uid, role, "all", "active", D.now(), D.now()))
         from server import access as AC
         with self.assertRaises(AC.Denied):                                             # read-only: view, never change
             SH.record(self.con, KB, ro, self.c, {"transaction_type": "allotment", "transaction_date": days(-1), "issue_method": "rights",
@@ -473,8 +473,8 @@ class MigrationFromV1(unittest.TestCase):
             path = os.path.join(tmp, "v3.db")
             D.migrate(path, KB)
             con = D.connect(path)
-            u = ST.register(con, "o@example.com", "password12345", "Owner")
-            org = ST.org_of(con, u["id"])
+            u = db_user(con, "o@example.com", "Owner")
+            org = D.row(con, "SELECT organisation_id FROM organisation_members WHERE user_id = ?", (u["id"],))["organisation_id"]
             cid = D.new_id()
             now = D.now()
             con.execute("INSERT INTO companies(id, organisation_id, created_by, company_name, company_type, created_at, updated_at) VALUES (?,?,?,?,?,?,?)",

@@ -1,0 +1,22 @@
+# Production reverse proxy: automatic HTTPS (Let's Encrypt), HTTP → HTTPS redirect, HSTS.
+{
+	email {$ACME_EMAIL}
+}
+
+{$APP_DOMAIN} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	request_body {
+		max_size 30MB
+	}
+	reverse_proxy app:4180
+}
+
+{$AUTH_DOMAIN} {
+	encode gzip
+	header Strict-Transport-Security "max-age=31536000; includeSubDomains"
+	# The Keycloak admin console is not exposed publicly: use an SSH tunnel to 127.0.0.1:8180 (see docs/tenancy/06).
+	@admin path /admin /admin/*
+	respond @admin 404
+	reverse_proxy keycloak:8080
+}

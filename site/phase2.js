@@ -4,7 +4,7 @@
    never evaluates or submits legal results. Static deployments keep the Phase 1 local mode.
    ===================================================================================== */
 (() => {
-const P2 = window.P2 = {on: false, user: null};
+const P2 = window.P2 = {on: false, user: null, tenants: [], invitations: [], tid: null, authConfigured: true, ended: false};
 let X = null;                     // context handed over by app.js (functions and views)
 let csrf = null, META = null;
 const CO = {};                    // company id -> {row, profile, view, records, history}
@@ -20,7 +20,7 @@ async function api(method, path, body){
  if (method !== 'GET' && csrf) h['X-CSRF-Token'] = csrf;
  const r = await fetch(path, {method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', cache: 'no-store'});
  let j = null; try { j = await r.json(); } catch (e) {}
- if (r.status === 401 && P2.user && !path.startsWith('/api/auth/')){ P2.user = null; X.render(); }
+ if (r.status === 401 && P2.user && !path.startsWith('/api/auth/')){ P2.user = null; P2.ended = true; drawAccount(); X.render(); }   // session ended (expired, signed out elsewhere, disabled)
  if (!r.ok) throw new ApiError(r.status, j);
  return j;
 }
@@ -42,17 +42,37 @@ P2.attach = async ctx => {
  Object.assign(X.V, VIEWS);
  if (window.P3) P3.attach(X, LIB);   // Phase 3 compliance management views (site/phase3.js)
  if (window.P4) P4.attach(X, LIB);   // Phase 4 governance and documents (site/phase4.js)
- const me = await api('GET', '/api/auth/me').catch(() => ({user: null}));
- if (me.user){ P2.user = me.user; csrf = me.csrf; await afterLogin(); }
+ if (window.AUTH) AUTH.attach(X);    // sign-in page and its frame (site/auth.js)
+ if (window.TN) TN.attach(X, LIB);   // organisations, users, invitations, roles, audit (site/tenancy.js)
+ const me = await api('GET', '/api/auth/me').catch(e => ({user: null, error: e}));
+ P2.authConfigured = me.configured !== false;
+ if (me.user){ P2.user = me.user; csrf = me.csrf; setTenants(me); await afterLogin(); }
  drawAccount();
 };
+/* Organisation (tenant) context. The server decides what the user may see; this only remembers which organisation is open. */
+const TKEY = 'lot.tenant';
+function setTenants(me){
+ P2.tenants = me.tenants || []; P2.invitations = me.invitations || []; P2.accountUrl = me.account_url;
+ let t = null; try { t = localStorage.getItem(TKEY); } catch (e) {}
+ P2.tidChosen = P2.tenants.some(x => x.id === t);
+ P2.tid = P2.tidChosen ? t : (P2.tenants[0]?.id || null);
+}
+P2.tenant = () => P2.tenants.find(t => t.id === P2.tid) || null;
+P2.tcan = perm => !!P2.tenant()?.permissions.includes(perm);          // organisation-level permission (users, companies, audit)
+P2.can = (perm, c) => !!(c || X.CUR())?.row?.permissions?.includes(perm);   // permission for one company
+P2.switchTenant = tid => {   // full reload: nothing from the previous organisation stays in memory or on screen
+ try { localStorage.setItem(TKEY, tid); } catch (e) {}
+ const S = X.getS(); S.current = null; P2.saveLocal(S); location.hash = 'home'; location.reload();
+};
+P2.refreshMe = async () => { const me = await api('GET', '/api/auth/me'); if (me.user){ P2.user = me.user; csrf = me.csrf; setTenants(me); } return me; };
+P2.signIn = (register) => { const ret = '/' + (location.hash || '#home'); location.href = `/api/auth/login?return_to=${encodeURIComponent(ret)}${register ? '&register=1' : ''}`; };
 async function afterLogin(){
  META = await api('GET', '/api/meta/onboarding');
  await loadCompanies();
 }
 async function loadCompanies(){
  const S = X.getS();
- const {companies} = await api('GET', '/api/companies');
+ const {companies} = P2.tid ? await api('GET', `/api/companies?tenant=${encodeURIComponent(P2.tid)}`) : {companies: []};
  const keep = {};
  S.companies = companies.map(row => { const c = toCompany(row, CO[row.id]); keep[row.id] = CO[row.id]; return c; });
  for (const k of Object.keys(CO)) if (!keep[k]) delete CO[k];
@@ -104,7 +124,7 @@ function reassessMsg(ra, base){
 }
 
 /* ---------------- hooks used by app.js ---------------- */
-P2.isAdmin = () => P2.user?.role === 'admin';
+P2.isAdmin = () => !!P2.user?.platform_roles?.length;
 P2.ADMIN_VIEWS = ['admin-companies', 'admin-company', 'admin-review'];
 P2.NEEDS_ASSESSMENT = ['home', 'compliance', 'calendar', 'task', 'obligations', 'deadlines', 'completed', 'documents'];
 /* Phase 3 navigation (Part 14). Applicability assessment, templates and the legal library stay reachable from the pages
@@ -122,6 +142,7 @@ P2.nav = () => {
 P2.ADMIN_VIEWS.push('admin-jobs');
 P2.gate = r => {
  if (!P2.user) return 'login';
+ if (window.TN){ const t = TN.gate(r); if (t) return t; }
  if (window.P3) r = P3.alias(r);
  const c = X.CUR();
  if (r === 'setup') return 'onboard';
@@ -208,15 +229,15 @@ const dlg = (title, body) => { const d = X.$('#dlg'); d.innerHTML = `<div class=
 function drawAccount(){
  let b = document.getElementById('acctbox');
  if (!b){ b = document.createElement('div'); b.id = 'acctbox'; document.querySelector('.adm')?.prepend(b); }
- b.innerHTML = P2.user ? `<span class="sm">Signed in as <b>${esc(P2.user.name)}</b>${P2.isAdmin() ? ' · admin' : ''}</span> <button class="btn sm ghost" data-p2="logout">Sign out</button>` : '';
+ const t = P2.tenant();
+ b.innerHTML = P2.user ? `<span class="sm">Signed in as <b>${esc(P2.user.name)}</b>${t ? ` · ${esc(t.my_role_label)}` : ''}${P2.isAdmin() ? ' · platform admin' : ''}</span>
+  <span class="acts">${P2.accountUrl ? `<a class="btn sm ghost" href="${esc(P2.accountUrl)}" target="_blank" rel="noopener">My account</a>` : ''}<button class="btn sm ghost" data-p2="logout">Sign out</button></span>` : '';
+ if (window.TN) TN.drawSwitcher();
 }
 
 /* ---------------- views ---------------- */
 const VIEWS = {};
-VIEWS.login = () => `<div class="wiz"><h1>Your Company, Legally on Track</h1><p class="lede">Sign in to manage your companies and see which Companies Act requirements apply to them.</p>
- <div class="grid2 auth"><form class="card" data-p2form="login"><h2>Sign in</h2>${inp('email', 'Email', '', 'type="email" autocomplete="username" required')}${inp('password', 'Password', '', 'type="password" autocomplete="current-password" required')}<div class="ferr"></div><button class="btn pri">Sign in</button></form>
- <form class="card" data-p2form="register"><h2>Create an account</h2>${inp('name', 'Your name', '', 'autocomplete="name" required maxlength="100"')}${inp('email', 'Email', '', 'type="email" autocomplete="username" required')}${inp('password', 'Password', '', 'type="password" autocomplete="new-password" minlength="10" required', 'At least 10 characters.')}<div class="ferr"></div><button class="btn pri">Create account</button></form></div>
- <p class="note">Each account sees only its own companies. Your information is stored on this server and is never shared with other users.</p></div>`;
+/* VIEWS.login: the sign-in page lives in site/auth.js (full-screen, outside the workspace). */
 VIEWS['p2-loading'] = () => `<p class="mute">Loading your company…</p>`;
 VIEWS['p2-pending'] = () => {
  const c = X.CUR();
@@ -364,7 +385,7 @@ async function wizardSubmit(kind, form){
  else if (kind === 'w-create'){
   const body = {...W2.d, directors: W2.dirs, shareholders: W2.shs, financials: Object.values(W2.fins)};
   try {
-   const prof = await api('POST', '/api/companies', body);
+   const prof = await api('POST', '/api/companies', {...body, tenant_id: P2.tid});
    const cid = prof.company.id;
    if (Object.keys(W2.ans).length) await api('PUT', `/api/companies/${cid}/questionnaire`, {answers: W2.ans});
    W2 = null; S.current = cid; P2.saveLocal(S);
@@ -515,12 +536,15 @@ function editShareholder(id){
 VIEWS.settings = () => {
  const S = X.getS(), samples = S.companies.filter(c => c.sample);
  return `<h1>Settings</h1><p class="lede">Account and workspace options.</p>
- <section class="card"><div class="sech"><h2>Account</h2></div><p>${esc(P2.user.name)} · ${esc(P2.user.email)}${P2.isAdmin() ? ' · administrator' : ''}</p><button class="btn" data-p2="logout">Sign out</button></section>
+ <section class="card"><div class="sech"><h2>Account</h2></div><p>${esc(P2.user.name)} · ${esc(P2.user.email)}${P2.isAdmin() ? ' · platform administrator' : ''}</p>
+  <p class="sm mute">Your password, two-step verification (authenticator app) and active sessions are managed in your account at the identity service.</p>
+  <div class="toolbar">${P2.accountUrl ? `<a class="btn" href="${esc(P2.accountUrl)}" target="_blank" rel="noopener">Password &amp; security</a>` : ''}<a class="btn" href="#org">Organisation settings</a><button class="btn" data-p2="logout">Sign out</button></div></section>
  <section class="sec card"><div class="sech"><h2>Sample Data Management</h2>${samples.length ? '<span class="pill or">Loaded</span>' : '<span class="pill">Not loaded</span>'}</div>
   <p class="mute">Add two fictional companies to explore the application. Their obligations are worked out by the same rules engine as your own companies: nothing is pre-set.</p>
   <ul class="sm"><li><b>Nexora Technologies Private Limited</b>: incorporated 15 June 2026, 2 directors, 2 shareholders, paid-up capital ₹1 lakh, no revenue yet, 3 employees.</li>
   <li><b>Alpha Innovations Private Limited</b>: incorporated 10 April 2023, 3 directors, 4 shareholders, paid-up capital ₹10 lakh, turnover ₹75 lakh, bank borrowings ₹5 lakh, 18 employees, external investment.</li></ul>
-  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn pri" data-p2="sample" data-kind="load" ${samples.length >= 2 ? 'disabled title="Sample data is already loaded"' : ''}>Load Sample Data</button><button class="btn" data-p2="sample" data-kind="remove" ${samples.length ? '' : 'disabled title="No sample data to remove"'}>Remove Sample Data</button></div>
+  ${!P2.tcan('company.create') ? '<p class="sm mute">Only owners and administrators of the organisation can add or remove sample companies.</p>' : ''}
+  <div style="display:flex;gap:10px;flex-wrap:wrap" ${P2.tcan('company.create') ? '' : 'hidden'}><button class="btn pri" data-p2="sample" data-kind="load" ${samples.length >= 2 ? 'disabled title="Sample data is already loaded"' : ''}>Load Sample Data</button><button class="btn" data-p2="sample" data-kind="remove" ${samples.length ? '' : 'disabled title="No sample data to remove"'}>Remove Sample Data</button></div>
   <p class="sm mute" style="margin-top:12px">Sample companies are tagged as sample data. Removing them deletes only those companies and their history. Your own companies are never changed. No MCA filing confirmations are created.</p></section>
  <section class="sec card"><div class="sech"><h2>Appearance</h2></div><p class="mute">Choose light or dark, or follow your device setting.</p><span class="seg" role="group" aria-label="Theme">${X.themeSeg(true)}</span></section>`;
 };
@@ -593,11 +617,6 @@ document.addEventListener('submit', async e => {
  const kind = form.dataset.p2form, f = formData(form), c = X.CUR(), err = form.querySelector('.ferr');
  const btn = form.querySelector('button.pri, button:not([type=button])'); if (btn) btn.disabled = true;
  try {
-  if (kind === 'login' || kind === 'register'){
-   const r = await api('POST', `/api/auth/${kind}`, kind === 'login' ? {email: f.email, password: f.password} : {email: f.email, password: f.password, name: f.name});
-   P2.user = r.user; csrf = r.csrf; await afterLogin(); drawAccount();
-   location.hash = X.getS().companies.length ? 'home' : 'onboard'; X.render(); return;
-  }
   if (kind.startsWith('w')) return await wizardSubmit(kind, form);
   if (kind === 'q') return await submitQ(form, e.submitter?.value || 'save');
   if (kind === 'co'){
@@ -650,7 +669,8 @@ document.addEventListener('click', async e => {
  const a = t.dataset.p2, c = X.CUR();
  const confirmDel = (msg, fn) => { dlg('Are you sure?', `<p>${esc(msg)}</p><div class="wnav"><button class="btn ghost" data-close>Cancel</button><button class="btn pri" id="p2yes">Yes, continue</button></div>`); X.$('#p2yes').onclick = fn; };
  try {
-  if (a === 'logout'){ e.preventDefault(); await api('POST', '/api/auth/logout', {}).catch(() => {}); location.reload(); }
+  if (a === 'logout'){ e.preventDefault(); const r = await api('POST', '/api/auth/logout', {}).catch(() => null); location.href = r?.logout_url || '/'; }
+  else if (a === 'signin' || a === 'register'){ e.preventDefault(); P2.signIn(a === 'register'); }
   else if (a === 'w-back'){ W2.i = Math.max(0, W2.i - 1); W2.edit = null; W2.err = null; X.render(); }
   else if (a === 'w-cancel'){ W2 = null; }
   else if (a === 'w-go'){ W2.i = +t.dataset.i; X.render(); }
@@ -674,7 +694,7 @@ document.addEventListener('click', async e => {
   else if (a === 'sample') confirmSample(t.dataset.kind);
   else if (a === 'sample-go'){
    t.disabled = true;
-   const r = await api('POST', `/api/sample-data/${t.dataset.kind}`, {});
+   const r = await api('POST', `/api/sample-data/${t.dataset.kind}`, {tenant_id: P2.tid});
    X.$('#dlg').close();
    if (t.dataset.kind === 'load'){ if (r.created.length) X.getS().current = r.created[0].id; await refresh(r.created[0]?.id, r.created.length ? `Added ${r.created.map(x => x.name).join(' and ')}.` : 'Sample data is already loaded.'); location.hash = 'home'; }
    else { await refresh(null, `Removed ${r.removed} sample compan${r.removed === 1 ? 'y' : 'ies'}.`); }

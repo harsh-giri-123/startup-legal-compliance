@@ -152,7 +152,7 @@ const docRow = e => `<li class="row docr"><span class="ft">${esc(e.file_type.toU
 VIEWS.compliance = () => {
  const c = X.CUR(), d = cur(), o = opts(c);
  const list = need(d, 'list', JSON.stringify(F.list), `/api/companies/${c.id}/tasks${qs(F.list)}`, r => r.tasks);
- const canSync = o && ['administrator', 'compliance_manager'].includes(o.role);
+ const canSync = !!window.P2?.can('compliance.update');
  return `<h1>My Compliance</h1><p class="lede">Every task your company needs to do, worked out from your <a href="#assessment">applicability assessment</a>.</p>
  ${filterBar('list', o)}
  <section class="card">${list === undefined ? loading : list?.length ? `<div class="scroll"><table class="stack tasks"><thead><tr><th>Task</th><th>Category</th><th>Due</th><th>Priority</th><th>Status</th><th><span class="vh">Action</span></th></tr></thead><tbody>
@@ -223,7 +223,7 @@ VIEWS.task = () => {
    <td class="acts">${['pdf', 'png', 'jpg'].includes(e.file_type) ? `<a class="btn sm" href="/api/companies/${esc(c.id)}/evidence/${esc(e.id)}/preview" target="_blank" rel="noopener">Preview</a>` : ''}
     <a class="btn sm" href="/api/companies/${esc(c.id)}/evidence/${esc(e.id)}/download">Download</a>
     ${pm.can_update || pm.can_manage ? `<button class="btn sm ghost" data-p3="ev-edit" data-id="${esc(e.id)}">Edit</button><button class="btn sm ghost" data-p3="ev-replace" data-id="${esc(e.id)}" data-cat="${esc(e.category)}">Replace</button><button class="btn sm ghost" data-p3="ev-del" data-id="${esc(e.id)}">Delete</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p class="empty">No documents uploaded for this task.</p>'}
-  ${(pm.can_update || pm.can_manage) && r.status !== 'not_required' ? uploadForm(r.id, req) : ''}
+  ${pm.can_upload && r.status !== 'not_required' ? uploadForm(r.id, req) : ''}
   ${t.evidence.some(e => e.deleted_at || e.superseded_at) ? `<p class="sm mute">${t.evidence.filter(e => e.deleted_at || e.superseded_at).length} deleted or replaced file${t.evidence.filter(e => e.deleted_at || e.superseded_at).length === 1 ? '' : 's'} kept in the history.</p>` : ''}</section>
 
  <section class="card sec"><details><summary><h2 style="display:inline">Legal Details</h2></summary>${legal(t)}</details></section>
@@ -357,12 +357,10 @@ function settingsExtra(){
    <label class="chk"><input type="checkbox" name="email_enabled" value="1" ${p.email_enabled ? 'checked' : ''} ${p.email_available ? '' : 'disabled'}> <span>Also send these by email${p.email_available ? '' : '<small class="mute"> (email delivery is not set up on this server yet; notifications appear here in the app)</small>'}</span></label>
    <div class="ferr"></div><button class="btn pri">Save notification settings</button></form>` : loading}</section>
  ${c ? `<section class="sec card"><div class="sech"><h2>Team access · ${esc(c.name)}</h2></div>
-  ${m === undefined ? loading : m ? `<p class="sm mute">People in your workspace can see all of its companies. Their role decides what they can change.</p>
-   <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Role</th><th></th></tr></thead><tbody>${m.members.map(u => `<tr><td data-l="Name">${esc(u.name)}</td><td data-l="Email" class="sm">${esc(u.email)}</td>
-    <td data-l="Role">${m.can_manage && u.membership !== 'owner' ? `<select data-p3="role" data-id="${esc(u.id)}">${m.roles.map(r => `<option value="${esc(r.value)}" ${u.access_role === r.value ? 'selected' : ''}>${esc(r.label)}</option>`).join('')}</select>` : esc(m.roles.find(r => r.value === u.access_role)?.label || u.access_role)}${u.membership === 'owner' ? ' <span class="pill">Owner</span>' : ''}</td>
-    <td>${m.can_manage && u.membership !== 'owner' ? `<button class="btn sm ghost" data-p3="mrem" data-id="${esc(u.id)}">Remove</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
-   ${m.can_manage ? `<form data-p3form="member" class="fgrid" style="align-items:end">${L.inp('email', 'Add someone by email', '', 'type="email" required', 'They need to create an account on this site first. No invitation email is sent.')}${L.sel('access_role', 'Role', m.roles.map(r => [r.value, r.label]), 'contributor')}<div class="fld"><div class="ferr"></div><button class="btn">Add to workspace</button></div></form>` : ''}
-   <details class="sm"><summary>What each role can do</summary><ul class="mute"><li><b>Company administrator</b>: everything, including team access.</li><li><b>Compliance manager</b>: manage all tasks, assignments, documents and company information.</li><li><b>Director</b> and <b>Other authorised user</b>: see everything; update tasks assigned to them; add notes.</li></ul></details>` : ''}</section>` : ''}`;
+  ${m === undefined ? loading : m ? `<p class="sm mute">People who can open this company. Invitations, roles and company access are managed in <a href="#org/users">Organisation settings</a>.</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>Name</th><th>Email</th><th>Role here</th></tr></thead><tbody>${m.members.map(u => `<tr><td data-l="Name">${esc(u.name)}</td><td data-l="Email" class="sm">${esc(u.email)}</td>
+    <td data-l="Role">${esc(u.role_label || u.access_role)}</td></tr>`).join('')}</tbody></table></div>
+   ${m.can_manage ? '<a class="btn" href="#org/users">Invite or manage people</a>' : ''}` : ''}</section>` : ''}`;
 }
 
 /* ---- people view section (Directors & shareholders) ---- */

@@ -7,7 +7,7 @@ const f = document.getElementById('f');
 let w, d;
 const q = s => d.querySelector(s), qa = s => [...d.querySelectorAll(s)];
 async function until(fn, ms = 8000){ for (let t = 0; t < ms; t += 50){ try { const v = fn(); if (v) return v; } catch (e) {} await sleep(50); } return null; }
-const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWindow; d = w.document; await until(() => q('#nav a') || q('form[data-p2form=login]')); r(); }; f.src = 'index.html?' + Math.random() + '#' + hash; });
+const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWindow; d = w.document; await until(() => q('#nav a') || q('[data-auth=sso]')); r(); }; f.src = 'index.html?' + Math.random() + '#' + hash; });
 const go = async h => { w.location.hash = h; await sleep(200); };
 const setv = (form, name, v) => { form.querySelector(`[name="${name}"]`).value = v; };
 const text = () => q('#main').innerText;
@@ -18,9 +18,8 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
 (async () => { try {
  await boot('home');
  const email = `p3${Date.now()}@example.com`;
- let fm = q('form[data-p2form=register]'); setv(fm, 'name', 'Phase Three'); setv(fm, 'email', email); setv(fm, 'password', 'correct horse battery');
- fm.requestSubmit();
- await until(() => w.location.hash === '#onboard');
+ ok(await signIn(email, 'Phase Three', 'home'), 'signed in'); await createOrganisation('Phase Three Org');
+ let fm;
  await go('settings');
  await until(() => q('[data-p2=sample][data-kind=load]'));
  q('[data-p2=sample][data-kind=load]').click(); await sleep(100); q('[data-p2=sample-go]').click();
@@ -32,7 +31,7 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  await go('home');
  const labels = qa('#nav a').map(a => a.textContent.replace(/\d+$/, '').trim());
  // Phase 4 (Part 10) extended the Phase 3 navigation; the compliance pages keep their names
- ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
+ ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
  ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
 
  // ---- dashboard (Part 4)

@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -95,12 +96,30 @@ def standard(**kw):
     return assess(c, dirs, shs, fins, ans, **kw)
 
 
-# ---------------------------------------------------------------- live server
+# ---------------------------------------------------------------- live server (signs in through a fake Keycloak)
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a, **kw):
+        return None
+
+
+_IDP = None
+
+
+def idp():
+    """One fake OIDC provider per test process (tests/support/fake_idp.py)."""
+    global _IDP
+    if _IDP is None:
+        from tests.support.fake_idp import FakeIdP
+        _IDP = FakeIdP()
+    return _IDP
+
+
 class Client:
     def __init__(self, base):
         self.base, self.csrf = base, None
         self.jar = http.cookiejar.CookieJar()
-        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
+        self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar), _NoRedirect)
+        self.email = None
 
     def req(self, method, path, body=None, csrf=True, headers=None, raw=False):
         data = json.dumps(body).encode() if body is not None else None
@@ -108,7 +127,7 @@ class Client:
         if csrf and self.csrf and method != "GET":
             h["X-CSRF-Token"] = self.csrf
         h.update(headers or {})
-        r = urllib.request.Request(self.base + path, data=data, method=method, headers=h)
+        r = urllib.request.Request(path if path.startswith("http") else self.base + path, data=data, method=method, headers=h)
         try:
             with self.opener.open(r) as resp:
                 payload = resp.read()
@@ -135,11 +154,35 @@ class Client:
     def delete(self, p, **kw):
         return self.req("DELETE", p, **kw)
 
-    def register(self, email, pw="correct horse battery", name="Founder"):
-        s, b = self.post("/api/auth/register", {"email": email, "password": pw, "name": name})
-        assert s == 201, (s, b)
-        self.csrf = b["csrf"]
-        return b
+    def login(self, email, name="Founder", verified=True, roles=(), register=False):
+        """The browser flow: /api/auth/login → Keycloak (fake) → /api/auth/callback → session cookie."""
+        i = idp()
+        sub = next((s for s, u in i.users.items() if u["email"] == email), None) or i.add_user(email, name, verified, roles)
+        s, _, h = self.req("GET", "/api/auth/login?return_to=/%23home" + ("&register=1" if register else ""), raw=True)
+        assert s == 302, s
+        loc = h["Location"] + "&" + urllib.parse.urlencode({"login_as": sub})
+        s, _, h = self.req("GET", loc, raw=True)
+        assert s == 302, s
+        s, body, _ = self.req("GET", h["Location"], raw=True)
+        assert s == 200, (s, body[:300])
+        s, me = self.get("/api/auth/me")
+        assert s == 200 and me["user"], me
+        self.csrf, self.email, self.me = me["csrf"], email, me
+        return me
+
+    def register(self, email, pw=None, name="Founder"):
+        """Sign-in plus a new organisation, which is what registration did before Keycloak."""
+        me = self.login(email, name)
+        if not me["tenants"]:
+            s, t = self.post("/api/tenants", {"name": f"{name}'s organisation"})
+            assert s == 201, (s, t)
+            me = self.get("/api/auth/me")[1]
+        self.me = me
+        return {"user": me["user"], "csrf": self.csrf}
+
+    @property
+    def tenant(self):
+        return self.get("/api/auth/me")[1]["tenants"][0]["id"]
 
 
 class LiveServer:
@@ -147,8 +190,12 @@ class LiveServer:
         from server.api import make_server
         self.dir = tempfile.TemporaryDirectory()
         self.db = os.path.join(self.dir.name, "t.db")
-        self.srv = make_server(self.db, "127.0.0.1", 0, **(limits or {"login_limit": (1000, 60), "register_limit": (1000, 60)}))
+        self.idp = idp()
+        cfg = self.idp.config()
+        self.srv = make_server(self.db, "127.0.0.1", 0, oidc=cfg,
+                               **(limits or {"login_limit": (10000, 60), "register_limit": (10000, 60), "sensitive_limit": (10000, 60)}))
         self.base = f"http://127.0.0.1:{self.srv.server_address[1]}"
+        cfg.app_url = self.base
         self.thread = threading.Thread(target=self.srv.serve_forever, daemon=True)
         self.thread.start()
 
@@ -159,3 +206,31 @@ class LiveServer:
         self.srv.shutdown()
         self.srv.server_close()
         self.dir.cleanup()
+
+
+def join(owner, member_client, email, role, tenant=None, scope="all", companies=None, name="Member"):
+    """Owner invites email; member_client signs in as that email and accepts. Returns the member's user id."""
+    tenant = tenant or owner.tenant
+    body = {"email": email, "role": role, "company_scope": scope, "companies": companies or []}
+    s, b = owner.post(f"/api/tenants/{tenant}/invitations", body)
+    assert s == 201, (s, b)
+    if not member_client.csrf:
+        member_client.login(email, name)
+    inv = [i for i in member_client.get("/api/invitations")[1]["invitations"] if i["organisation_id"] == tenant]
+    assert inv, "invitation not visible to the invitee"
+    s, b = member_client.post(f"/api/invitations/{inv[0]['id']}/accept")
+    assert s == 200, (s, b)
+    return member_client.get("/api/auth/me")[1]["user"]["id"]
+
+
+def db_user(con, email, name="Owner", org_name=None, verified=True):
+    """A user and their own organisation created directly in the database (unit tests without HTTP)."""
+    from server import db as D
+    from server import store as ST
+    uid, ts = D.new_id(), D.now()
+    with D.transaction(con):
+        con.execute("INSERT INTO users(id, keycloak_user_id, email, email_verified, name, status, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (uid, "kc-" + uid, email.lower(), int(verified), name, "active", ts, ts))
+    u = D.row(con, "SELECT * FROM users WHERE id = ?", (uid,))
+    ST.create_tenant(con, u, org_name or f"{name}'s organisation")
+    return u

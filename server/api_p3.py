@@ -262,27 +262,12 @@ def notif_prefs_put(h, ctx):
 # ---------------------------------------------------------------- team members
 @route("GET", f"/api/companies/{ID}/members")
 def members(h, ctx, cid):
+    """People who can access this company. Membership itself is managed under /api/tenants/{tid}/users (invitations)."""
     c = _co(ctx, cid)
-    h.json(200, {"members": AC.members(ctx["con"], c["organisation_id"]), "roles": [{"value": r, "label": AC.ROLE_LABEL[r]} for r in AC.ROLES],
-                 "my_role": AC.role_for(ctx["con"], ctx["user"], c), "can_manage": AC.can(ctx["con"], ctx["user"], c, "members.manage")})
-
-
-@route("POST", f"/api/companies/{ID}/members")
-def member_add(h, ctx, cid):
-    c = _co(ctx, cid)
-    h.json(201, {"members": AC.add_member(ctx["con"], ctx["user"], c, ctx["body"].get("email"), ctx["body"].get("access_role"), ctx["ip"])})
-
-
-@route("PUT", f"/api/companies/{ID}/members/{ID}")
-def member_role(h, ctx, cid, uid):
-    c = _co(ctx, cid)
-    h.json(200, {"members": AC.set_member_role(ctx["con"], ctx["user"], c, uid, ctx["body"].get("access_role"), ctx["ip"])})
-
-
-@route("DELETE", f"/api/companies/{ID}/members/{ID}")
-def member_remove(h, ctx, cid, uid):
-    c = _co(ctx, cid)
-    h.json(200, {"members": AC.remove_member(ctx["con"], ctx["user"], c, uid, ctx["ip"])})
+    con, u = ctx["con"], ctx["user"]
+    h.json(200, {"members": [{**m, "membership": "owner" if m["access_role"] == "tenant_owner" else "member"} for m in AC.company_members(con, c)],
+                 "roles": [{"value": r, "label": AC.ROLE_LABEL[r]} for r in AC.ROLES], "tenant_id": c["organisation_id"],
+                 "my_role": AC.role_for(con, u, c), "can_manage": AC.can_tenant(con, u, c["organisation_id"], "tenant.users.manage")})
 
 
 # ---------------------------------------------------------------- administration: jobs and task debugging

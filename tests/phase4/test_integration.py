@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 
+from helpers import db_user
 from helpers4 import CE, D, DIR, DOC, KB, MT, PDF, S, SH, TODAY, TPL, GovCase, days
 
 from server import evidence as EV
@@ -170,8 +171,8 @@ class SampleData(unittest.TestCase):
         self.path = os.path.join(self.tmp.name, "s.db")
         D.migrate(self.path, kb)
         self.con = D.connect(self.path)
-        self.user = ST.register(self.con, "owner@example.com", "password12345", "Owner")
-        self.org = ST.org_of(self.con, self.user["id"])
+        self.user = db_user(self.con, "owner@example.com", "Owner")
+        self.org = D.row(self.con, "SELECT organisation_id FROM organisation_members WHERE user_id = ?", (self.user["id"],))["organisation_id"]
         SAMPLE.load(self.con, kb, self.user["id"], self.org, db_path=self.path)
         self.cid = SAMPLE.status(self.con, self.org)["ids"]["nexora"]
         self.c = ST.company_for(self.con, self.user, self.cid)

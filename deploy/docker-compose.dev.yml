@@ -1,0 +1,51 @@
+# Local development: app + Keycloak (dev mode, H2 database, realm imported) + Mailpit (catches all email).
+#   cd deploy && docker compose -f docker-compose.dev.yml up --build
+#   App http://localhost:4180 · Keycloak http://localhost:8081 (admin / admin) · Mail http://localhost:8025
+# Development-only credentials below are public and must never be used in production.
+name: legalops-dev
+
+services:
+  app:
+    build: {context: .., dockerfile: deploy/Dockerfile}
+    environment:
+      LOT_APP_URL: http://localhost:4180
+      LOT_OIDC_ISSUER: http://localhost:8081/realms/legalops
+      LOT_OIDC_INTERNAL_URL: http://keycloak:8080
+      LOT_OIDC_ALLOW_HTTP: "1"
+      LOT_OIDC_CLIENT_SECRET: dev-only-client-secret-not-for-production
+      LOT_TRUSTED_PROXIES: 172.16.0.0/12
+      LOT_SMTP_HOST: mailpit
+      LOT_SMTP_PORT: "1025"
+      LOT_SMTP_FROM: legalops@localhost
+      LOT_SMTP_TLS: none
+      LOT_ACCESS_LOG: "1"
+    ports: ["127.0.0.1:4180:4180"]
+    volumes: [dev_app_data:/data]
+    depends_on: [keycloak, mailpit]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.7.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: http://localhost:8081
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      LEGALOPS_APP_URL: http://localhost:4180
+      LEGALOPS_APP_BACKCHANNEL_URL: http://app:4180
+      LEGALOPS_CLIENT_SECRET: dev-only-client-secret-not-for-production
+      LEGALOPS_SMTP_HOST: mailpit
+      LEGALOPS_SMTP_PORT: "1025"
+      LEGALOPS_SMTP_FROM: keycloak@localhost
+      LEGALOPS_SMTP_STARTTLS: "false"
+      LEGALOPS_SMTP_AUTH: "false"
+    volumes:
+      - ./keycloak/legalops-realm.json:/opt/keycloak/data/import/legalops-realm.json:ro
+    ports: ["127.0.0.1:8081:8080"]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["127.0.0.1:8025:8025"]
+
+volumes:
+  dev_app_data: {}

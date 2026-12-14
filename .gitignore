@@ -3,3 +3,10 @@ __pycache__/
 .venv/
 .DS_Store
 var/
+# deployment secrets: never committed
+deploy/.env
+deploy/.env.*
+!deploy/.env.example
+deploy/secrets/*
+!deploy/secrets/README.md
+deploy/backups/

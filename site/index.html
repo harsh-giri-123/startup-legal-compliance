@@ -253,8 +253,9 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 .ct-time details summary{cursor:pointer;min-height:30px}
 @media (max-width:700px){.ct-who{grid-template-columns:1fr}.rep{white-space:normal}}
 </style>
+<link rel="stylesheet" href="auth.css?v=a3875dfe39">
 </head>
-<body>
+<body data-shell="boot">
 <div class="app">
  <aside class="side">
   <div class="brand"><i><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg></i>Legally on Track</div>
@@ -266,16 +267,18 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
    <p>For legal researchers, developers and Company Secretaries. In production this is permission-based.</p>
   </div>
  </aside>
- <main id="main"><div class="wrap"><p class="mute">Loading your compliance data…</p></div></main>
+ <main id="main"><p class="mute" role="status">Loading…</p></main>
 </div>
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
-<script src="phase2.js?v=93b722359e"></script>
-<script src="phase3.js?v=12064b5546"></script>
+<script src="phase2.js?v=f0e02e7a79"></script>
+<script src="phase3.js?v=05c8b24461"></script>
 <script src="phase4.js?v=c5de1124c9"></script>
 <script src="captable.js?v=fe64152ee7"></script>
-<script src="app.js?v=7fb4e11540"></script>
+<script src="auth.js?v=ae8d5a04df"></script>
+<script src="tenancy.js?v=511b13d2a8"></script>
+<script src="app.js?v=5e580add32"></script>
 </body>
 </html>

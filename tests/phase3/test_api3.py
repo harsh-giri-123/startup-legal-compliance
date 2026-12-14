@@ -5,6 +5,7 @@ import os
 import unittest
 
 from helpers3 import PDF, PNG, LiveServer, UploadClient
+from helpers import join
 
 from server import calendar_svc as CAL
 from server import evidence as EV
@@ -128,16 +129,14 @@ class Api(unittest.TestCase):
     # ------------------------------------------------------------ roles
     def test_roles_and_permissions(self):
         c = UploadClient(self.srv.base)
-        c.register("c@example.com", name="Chitra")
-        s, b = self.a.post(f"/api/companies/{self.alpha}/members", {"email": "c@example.com", "access_role": "director"})
-        self.assertEqual(s, 201, b)
-        uid = next(m["id"] for m in b["members"] if m["email"] == "c@example.com")
+        uid = join(self.a, c, "c@example.com", "company_director", name="Chitra")
         t = next(x for x in self.tasks(self.alpha) if x["status"] in ("not_started", "in_progress") and x["type"] != "review")
         s, _ = c.put(f"/api/companies/{self.alpha}/tasks/{t['id']}/status", {"status": "in_progress"})
         self.assertEqual(s, 403)                                      # not assigned to her
         s, _ = c.post(f"/api/companies/{self.alpha}/tasks/{t['id']}/notes", {"note": "I can help with this."})
         self.assertEqual(s, 201)
-        s, _ = c.post(f"/api/companies/{self.alpha}/members", {"email": "b@example.com", "access_role": "director"})
+        tenant = self.a.tenant
+        s, _ = c.post(f"/api/tenants/{tenant}/invitations", {"email": "b@example.com", "role": "company_director", "company_scope": "all"})
         self.assertEqual(s, 403)
         s, _ = c.put(f"/api/companies/{self.alpha}", {"employee_count": 5})
         self.assertEqual(s, 403)
@@ -149,7 +148,7 @@ class Api(unittest.TestCase):
         self.assertEqual(s, 200)
         s, n = c.get("/api/notifications")
         self.assertTrue(any(x["notification_type"] == "task_assigned" for x in n["items"]))
-        s, _ = self.a.delete(f"/api/companies/{self.alpha}/members/{uid}")
+        s, _ = self.a.delete(f"/api/tenants/{tenant}/users/{uid}")
         self.assertEqual(s, 200)
         s, _ = c.get(f"/api/companies/{self.alpha}/tasks")
         self.assertEqual(s, 404)

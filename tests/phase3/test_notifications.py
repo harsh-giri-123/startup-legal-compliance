@@ -96,9 +96,9 @@ class Notifications(DBCase):
         self.assertEqual({r["status"] for r in D.rows(self.con, "SELECT status FROM notification_deliveries")}, {"failed"})
 
     def test_mark_read_only_touches_own_notifications(self):
-        from server import store as ST
+        from helpers import db_user
         self.company(inc="2026-06-15", answers=NEW)
-        other = ST.register(self.con, "other@example.com", "password12345", "Other")
+        other = db_user(self.con, "other@example.com", "Other")
         N.mark_read(self.con, other)
         self.assertTrue(all(x["read_at"] is None for x in self.n()))
         out = N.mark_read(self.con, self.user)

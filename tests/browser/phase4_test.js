@@ -7,7 +7,7 @@ const f = document.getElementById('f');
 let w, d;
 const q = s => d.querySelector(s), qa = s => [...d.querySelectorAll(s)];
 async function until(fn, ms = 8000){ for (let t = 0; t < ms; t += 50){ try { const v = fn(); if (v) return v; } catch (e) {} await sleep(50); } return null; }
-const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWindow; d = w.document; await until(() => q('#nav a') || q('form[data-p2form=login]')); r(); }; f.src = 'index.html?' + Math.random() + '#' + hash; });
+const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWindow; d = w.document; await until(() => q('#nav a') || q('[data-auth=sso]')); r(); }; f.src = 'index.html?' + Math.random() + '#' + hash; });
 const go = async h => { w.location.hash = h; await sleep(250); };
 const setv = (form, name, v) => { const el = form.querySelector(`[name="${name}"]`); el.value = v; el.dispatchEvent(new Event('change', {bubbles: true})); };
 const text = () => q('#main').innerText;
@@ -21,9 +21,8 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
 (async () => { try {
  await boot('home');
  const email = `p4${Date.now()}@example.com`;
- let fm = q('form[data-p2form=register]'); setv(fm, 'name', 'Phase Four'); setv(fm, 'email', email); setv(fm, 'password', 'correct horse battery');
- fm.requestSubmit();
- await until(() => w.location.hash === '#onboard');
+ ok(await signIn(email, 'Phase Four', 'home'), 'signed in'); await createOrganisation('Phase Four Org');
+ let fm;
  await go('settings');
  await until(() => q('[data-p2=sample][data-kind=load]'));
  q('[data-p2=sample][data-kind=load]').click(); await sleep(100); q('[data-p2=sample-go]').click();
@@ -34,7 +33,7 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
  // ---- navigation (Part 10)
  await go('home');
  const labels = qa('#nav a').map(a => a.textContent.replace(/\d+$/, '').trim());
- ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Settings']), 'navigation: ' + labels.join(', '));
+ ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation: ' + labels.join(', '));
  ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
  await go('people'); ok(await until(() => w.location.hash === '#directors'), 'old "Directors & shareholders" link opens Directors');
  await go('my-documents'); ok(await until(() => w.location.hash === '#repository'), 'old "My Documents" link opens the repository');

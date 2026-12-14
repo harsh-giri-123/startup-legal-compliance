@@ -165,3 +165,69 @@ def check_fy(v, field, errors):
         errors[field] = "Financial year out of range."
         return None
     return v
+
+
+# ---------------------------------------------------------------- sealing (Keycloak tokens at rest)
+# Encrypt-then-MAC built from HMAC-SHA256 only (standard library): the keystream is HMAC(enc_key, nonce || counter),
+# the tag is HMAC(mac_key, "v1" || nonce || ciphertext). A database copy without the key reveals no token.
+def _seal_keys(master: bytes):
+    return hmac.new(master, b"lot-seal-enc-v1", hashlib.sha256).digest(), hmac.new(master, b"lot-seal-mac-v1", hashlib.sha256).digest()
+
+
+def _keystream(key, nonce, n):
+    out = bytearray()
+    i = 0
+    while len(out) < n:
+        out += hmac.new(key, nonce + i.to_bytes(8, "big"), hashlib.sha256).digest()
+        i += 1
+    return bytes(out[:n])
+
+
+def seal(master: bytes, data: bytes) -> str:
+    enc, mac = _seal_keys(master)
+    nonce = secrets.token_bytes(16)
+    ct = bytes(a ^ b for a, b in zip(data, _keystream(enc, nonce, len(data))))
+    tag = hmac.new(mac, b"v1" + nonce + ct, hashlib.sha256).digest()
+    return "v1." + base64.urlsafe_b64encode(nonce + ct + tag).decode()
+
+
+def unseal(master: bytes, sealed: str):
+    """The original bytes, or None when the value was changed or sealed with another key."""
+    if not isinstance(sealed, str) or not sealed.startswith("v1."):
+        return None
+    try:
+        raw = base64.urlsafe_b64decode(sealed[3:])
+    except ValueError:
+        return None
+    if len(raw) < 48:
+        return None
+    nonce, ct, tag = raw[:16], raw[16:-32], raw[-32:]
+    enc, mac = _seal_keys(master)
+    if not hmac.compare_digest(tag, hmac.new(mac, b"v1" + nonce + ct, hashlib.sha256).digest()):
+        return None
+    return bytes(a ^ b for a, b in zip(ct, _keystream(enc, nonce, len(ct))))
+
+
+def load_session_key(db_path: str) -> bytes:
+    """LOT_SESSION_KEY (at least 32 characters) or LOT_SESSION_KEY_FILE; otherwise a random key kept next to the
+    database in session.key (mode 0600), created on first start. Changing the key signs everyone out."""
+    import os
+    v = os.environ.get("LOT_SESSION_KEY")
+    path = os.environ.get("LOT_SESSION_KEY_FILE")
+    if not v and path:
+        with open(path, encoding="utf-8") as f:
+            v = f.read().strip()
+    if v:
+        if len(v) < 32:
+            raise ValueError("LOT_SESSION_KEY must be at least 32 characters")
+        return hashlib.sha256(v.encode()).digest()
+    path = os.path.join(os.path.dirname(os.path.abspath(db_path)), "session.key")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return hashlib.sha256(f.read().strip().encode()).digest()
+    except FileNotFoundError:
+        key = secrets.token_urlsafe(48)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(key + "\n")
+        return hashlib.sha256(key.encode()).digest()

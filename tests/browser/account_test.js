@@ -7,7 +7,7 @@ const f = document.getElementById('f');
 let w, d;
 const q = s => d.querySelector(s), qa = s => [...d.querySelectorAll(s)];
 async function until(fn, ms = 6000){ for (let t = 0; t < ms; t += 50){ try { const v = fn(); if (v) return v; } catch (e) {} await sleep(50); } return null; }
-const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWindow; d = w.document; await until(() => q('#nav a') || q('form[data-p2form=login]')); r(); }; f.src = 'index.html?' + Math.random() + '#' + hash; });
+const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWindow; d = w.document; await until(() => q('#nav a') || q('[data-auth=sso]')); r(); }; f.src = 'index.html?' + Math.random() + '#' + hash; });
 const go = async h => { w.location.hash = h; await sleep(150); };
 const setv = (form, name, v) => { const el = form.querySelector(`[name="${name}"]`); el.value = v; };
 const pick = (root, name, v) => { const el = root.querySelector(`input[name="${name}"][value="${v}"]`); el.checked = true; el.dispatchEvent(new Event('change', {bubbles: true})); };
@@ -15,11 +15,14 @@ const submit = async (sel, btnVal) => { const fm = q(sel); const b = btnVal ? fm
 const text = () => q('#main').innerText;
 (async () => { try {
  await boot('home');
- ok(!!q('form[data-p2form=login]') && !!q('form[data-p2form=register]'), 'signed-out visitor sees sign-in and registration');
+ ok(!!q('[data-auth=sso]') && !!q('[data-auth=register]') && !q('input[type=password]'), 'signed-out visitor sees Keycloak sign-in and account creation, no password form');
  const email = `e2e${Date.now()}@example.com`;
- let fm = q('form[data-p2form=register]'); setv(fm, 'name', 'E2E Founder'); setv(fm, 'email', email); setv(fm, 'password', 'correct horse battery');
- await submit('form[data-p2form=register]');
- ok(await until(() => w.location.hash === '#onboard' && q('form[data-p2form=w0]')), 'registration lands on onboarding step 1');
+ ok(await signIn(email, 'E2E Founder', 'home'), 'sign-in through the identity provider returns to the app');
+ ok(await until(() => q('form[data-tnform=create-org]')), 'a new user is asked to create an organisation first');
+ ok(await createOrganisation('E2E Organisation'), 'organisation created');
+ await until(() => w.location.hash === '#onboard' || q('#nav a')); if (w.location.hash !== '#onboard') await go('onboard');
+ let fm;
+ ok(await until(() => q('form[data-p2form=w0]')), 'onboarding step 1');
  ok(!!q('input[name=company_type][value=OPC][disabled]'), 'One Person Company is shown but unavailable');
  fm = q('form[data-p2form=w0]'); setv(fm, 'company_name', 'E2E Labs Private Limited'); setv(fm, 'incorporation_date', '2026-06-15'); setv(fm, 'pin_code', '560001');
  await submit('form[data-p2form=w0]');
