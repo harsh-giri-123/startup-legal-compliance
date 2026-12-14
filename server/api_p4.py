@@ -1,5 +1,5 @@
 """Phase 4 HTTP routes: directors, shareholders and the share ledger, meetings, resolutions, document repository,
-document generator, corporate events and template review (platform administrators).
+document generation engine (server/docgen.py), corporate events and template administration (platform template roles).
 
 Every company route resolves the company with store.company_for() (organisation membership; 404 otherwise); every change
 checks the user's role in the service it calls. Ids sent by the browser are only looked up inside that company.
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from . import corporate_events as CE
 from . import doc_templates as TPL
+from . import docgen as GEN
 from . import documents as DOC
 from . import directors as DIR
 from . import evidence as EV
@@ -340,39 +341,161 @@ def doc_unlink(h, ctx, cid, did):
     h.json(200, DOC.unlink(ctx["con"], ctx["user"], c, did, ctx["body"], ctx["ip"]))
 
 
-# ---------------------------------------------------------------- generator
+# ---------------------------------------------------------------- document generation engine (server/docgen.py)
+TID = r"(TPL-[A-Z0-9-]{2,40})"
+
+
+def _gen_body(ctx):
+    """GET parameters of the wizard: record.<slot>=id, input.<key>=value, document_date, place, signatory_id, version_id."""
+    q = ctx["query"]
+    body = {"records": {k[7:]: v[0] for k, v in q.items() if k.startswith("record.") and v},
+            "inputs": {k[6:]: v[0] for k, v in q.items() if k.startswith("input.") and v}}
+    for k in ("record_id", "document_date", "place", "signatory_id", "version_id", "exceptional_reason"):
+        if _q(ctx, k, 500):
+            body[k] = _q(ctx, k, 500)
+    return body
+
+
 @route("GET", f"/api/companies/{ID}/templates")
 def tpl_list(h, ctx, cid):
     c = _co(ctx, cid)
-    h.json(200, {"templates": TPL.registry(ctx["con"], c), "generated": TPL.generated_list(ctx["con"], c),
-                 "statuses": TPL.STATUS, "review_statuses": TPL.DOC_REVIEW})
+    h.json(200, GEN.library(ctx["con"], ctx["user"], c))
 
 
-@route("GET", f"/api/companies/{ID}/templates/(TPL-[A-Z0-9-]{{3,30}})")
+@route("GET", f"/api/companies/{ID}/templates/{TID}")
 def tpl_get(h, ctx, cid, tid):
     c = _co(ctx, cid)
-    h.json(200, TPL.prefill(ctx["con"], c, tid, _q(ctx, "record_id", 40)))
+    h.json(200, GEN.prepare(ctx["con"], h.app.db_path, ctx["user"], c, tid, _gen_body(ctx)))
 
 
-@route("POST", f"/api/companies/{ID}/templates/(TPL-[A-Z0-9-]{{3,30}})/generate")
-def tpl_gen(h, ctx, cid, tid):
-    con, kb, user, c = _args(ctx, cid)
-    h.json(201, TPL.generate(con, h.app.db_path, kb, user, c, tid, ctx["body"], ctx["ip"]))
-
-
-@route("PUT", f"/api/companies/{ID}/generated/{ID}")
-def gen_mark(h, ctx, cid, gid):
+@route("POST", f"/api/companies/{ID}/templates/{TID}/check")
+def tpl_check(h, ctx, cid, tid):
     c = _co(ctx, cid)
-    h.json(200, TPL.mark_generated(ctx["con"], ctx["user"], c, gid, ctx["body"], ctx["ip"]))
+    h.json(200, GEN.prepare(ctx["con"], h.app.db_path, ctx["user"], c, tid, ctx["body"]))
 
 
-# ---------------------------------------------------------------- template review (platform administrators)
-@route("GET", "/api/admin/templates", admin=True)
+@route("POST", f"/api/companies/{ID}/templates/{TID}/generate")
+def tpl_gen(h, ctx, cid, tid):
+    c = _co(ctx, cid)
+    h.json(201, GEN.generate(ctx["con"], h.app.db_path, ctx["user"], c, tid, ctx["body"], ctx["ip"]))
+
+
+@route("GET", f"/api/companies/{ID}/generated")
+def gen_list(h, ctx, cid):
+    c = _co(ctx, cid)
+    q = {k: _q(ctx, k, 100) for k in ("status", "template", "search", "include_archived")}
+    h.json(200, GEN.listing(ctx["con"], ctx["user"], c, {k: v for k, v in q.items() if v}))
+
+
+@route("GET", f"/api/companies/{ID}/generated/{ID}")
+def gen_get(h, ctx, cid, gid):
+    c = _co(ctx, cid)
+    h.json(200, GEN.detail(ctx["con"], h.app.db_path, ctx["user"], c, gid))
+
+
+@route("POST", f"/api/companies/{ID}/generated/{ID}/regenerate")
+def gen_regen(h, ctx, cid, gid):
+    c = _co(ctx, cid)
+    h.json(201, GEN.regenerate(ctx["con"], h.app.db_path, ctx["user"], c, gid, ctx["body"], ctx["ip"]))
+
+
+@route("POST", f"/api/companies/{ID}/generated/{ID}/reproduce")
+def gen_repro(h, ctx, cid, gid):
+    c = _co(ctx, cid)
+    h.json(200, GEN.reproduce(ctx["con"], h.app.db_path, ctx["user"], c, gid))
+
+
+def _gen_edited(h, ctx, cid, gid):
+    c = _co(ctx, cid)
+    data = h.raw_body(EV.MAX_BYTES)
+    h.json(200, GEN.upload_edited(ctx["con"], h.app.db_path, ctx["user"], c, gid, data, _q(ctx, "name", 200), ctx["ip"]))
+
+
+_gen_edited.raw = True
+route("POST", f"/api/companies/{ID}/generated/{ID}/edited")(_gen_edited)
+
+
+@route("POST", f"/api/companies/{ID}/generated/{ID}/{ACT}")
+def gen_act(h, ctx, cid, gid, action):
+    c = _co(ctx, cid)
+    h.json(200, GEN.review_action(ctx["con"], ctx["user"], c, gid, action, ctx["body"], ctx["ip"]))
+
+
+# ---------------------------------------------------------------- template administration (platform template managers / reviewers)
+@route("GET", "/api/admin/templates", admin="templates")
 def adm_tpl(h, ctx):
-    h.json(200, {"templates": [{**t, "history": TPL.review_history(ctx["con"], t["id"])} for t in TPL.registry(ctx["con"])],
-                 "statuses": TPL.STATUS})
+    q = {k: _q(ctx, k, 100) for k in ("search", "category", "status")}
+    out = TPL.admin_list(ctx["con"], {k: v for k, v in q.items() if v})
+    roles = set(ctx["user"]["platform_roles"].split())
+    from . import rbac as R
+    out["can_manage"] = bool(roles & R.TEMPLATE_MANAGERS)
+    out["can_review"] = bool(roles & R.TEMPLATE_REVIEWERS)
+    h.json(200, out)
 
 
-@route("PUT", "/api/admin/templates/(TPL-[A-Z0-9-]{3,30})", admin=True)
-def adm_tpl_review(h, ctx, tid):
-    h.json(200, TPL.set_review(ctx["con"], ctx["user"], tid, ctx["body"], ctx["ip"]))
+@route("POST", "/api/admin/templates", admin="templates")
+def adm_tpl_create(h, ctx):
+    h.json(201, TPL.create(ctx["con"], h.app.db_path, ctx["user"], ctx["body"], ctx["ip"]))
+
+
+@route("GET", f"/api/admin/templates/{TID}", admin="templates")
+def adm_tpl_get(h, ctx, tid):
+    h.json(200, TPL.admin_detail(ctx["con"], tid))
+
+
+@route("POST", f"/api/admin/templates/{TID}/versions", admin="templates")
+def adm_tpl_newver(h, ctx, tid):
+    h.json(201, TPL.new_version(ctx["con"], h.app.db_path, ctx["user"], tid, ctx["body"], ctx["ip"]))
+
+
+@route("GET", f"/api/admin/template-versions/{ID}", admin="templates")
+def adm_ver_get(h, ctx, vid):
+    h.json(200, TPL.version_detail(ctx["con"], h.app.db_path, vid, ctx["user"]))
+
+
+@route("PUT", f"/api/admin/template-versions/{ID}", admin="templates")
+def adm_ver_put(h, ctx, vid):
+    h.json(200, TPL.update_version(ctx["con"], h.app.db_path, ctx["user"], vid, ctx["body"], ctx["ip"]))
+
+
+def _adm_ver_upload(h, ctx, vid):
+    data = h.raw_body(EV.MAX_BYTES)
+    h.json(200, TPL.upload_file(ctx["con"], h.app.db_path, ctx["user"], vid, data, _q(ctx, "name", 200), ctx["ip"]))
+
+
+_adm_ver_upload.raw = True
+route("POST", f"/api/admin/template-versions/{ID}/file", admin="templates")(_adm_ver_upload)
+
+
+@route("GET", f"/api/admin/template-versions/{ID}/file", admin="templates")
+def adm_ver_file(h, ctx, vid):
+    v = TPL.get_version(ctx["con"], vid)
+    data = TPL.read_file(h.app.db_path, v["file_sha256"])
+    h.send(200, data, EV.MIME["docx"], (("Content-Disposition", f'attachment; filename="{v["template_id"]}-{v["version_number"]}.docx"'),
+                                         ("Cache-Control", "private, no-store")))
+
+
+@route("POST", f"/api/admin/template-versions/{ID}/validate", admin="templates")
+def adm_ver_validate(h, ctx, vid):
+    h.json(200, TPL.run_validation(ctx["con"], h.app.db_path, ctx["user"], vid))
+
+
+@route("GET", f"/api/admin/template-versions/{ID}/preview", admin="templates")
+def adm_ver_preview(h, ctx, vid):
+    fmt = _q(ctx, "format", 10)
+    out = TPL.preview(ctx["con"], h.app.db_path, ctx["user"], vid, fmt if fmt in ("docx", "pdf") else None)
+    if isinstance(out, bytes):
+        h.send(200, out, EV.MIME[fmt], (("Content-Disposition", f'attachment; filename="template-preview-sample.{fmt}"'), ("Cache-Control", "private, no-store")))
+    else:
+        h.json(200, out)
+
+
+@route("POST", f"/api/admin/template-versions/{ID}/{ACT}", admin="templates")
+def adm_ver_act(h, ctx, vid, action):
+    h.json(200, TPL.action(ctx["con"], h.app.db_path, ctx["user"], vid, action, ctx["body"], ctx["ip"]))
+
+
+@route("PUT", f"/api/admin/templates/{TID}", admin="templates")
+def adm_tpl_put(h, ctx, tid):
+    TPL.get_template(ctx["con"], tid)
+    raise ST.Forbidden("Templates are changed through their versions: edit the draft version, or create a new version.")

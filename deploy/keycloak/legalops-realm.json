@@ -48,7 +48,9 @@
   "roles": {
     "realm": [
       {"name": "platform_super_admin", "description": "Legally on Track platform administrator: legal rule review, template approval, job control, cross-tenant support views. Never a tenant role."},
-      {"name": "platform_support", "description": "Legally on Track support: read-only platform administration views. Never a tenant role."}
+      {"name": "platform_support", "description": "Legally on Track support: read-only platform administration views. Never a tenant role."},
+      {"name": "platform_template_manager", "description": "Creates, edits and submits document template versions for review. Cannot approve them. Never a tenant role."},
+      {"name": "platform_template_reviewer", "description": "Records the outcome of a qualified legal review of document template versions. Never a tenant role."}
     ]
   },
   "groups": [

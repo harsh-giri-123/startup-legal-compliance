@@ -9,6 +9,7 @@ import unittest
 from helpers import db_user
 from helpers4 import CE, D, DIR, DOC, KB, MT, PDF, S, SH, TODAY, TPL, GovCase, days
 
+from server import docgen as GEN
 from server import evidence as EV
 from server import sample as SAMPLE
 from server import store as ST
@@ -91,7 +92,7 @@ class Integration(GovCase):
         self.con.execute("UPDATE companies SET cin = 'U00000KA2026PTC000000', registered_address = 'Test address' WHERE id = ?", (self.cid,))
         self.c = self.co(self.cid)
         mid = self.held_board_meeting()
-        g = TPL.generate(self.con, self.path, KB, self.user, self.c, "TPL-AGENDA", {"record_id": mid})
+        g = GEN.generate(self.con, self.path, self.user, self.c, "TPL-AGENDA", {"record_id": mid})
         md = MT.detail(self.con, KB, self.user, self.c, mid)
         self.assertTrue({g["documents"]["docx"], g["documents"]["pdf"]} <= {x["id"] for x in md["documents"]})
         lst = DOC.listing(self.con, self.user, self.c, {"record_type": "meeting", "record_id": mid})
@@ -117,10 +118,11 @@ class Integration(GovCase):
         MT.minutes(self.con, KB, self.user, self.c, mid, "approve", {})
         DOC.upload(self.con, self.path, self.user, self.c, PDF, "a.pdf", {"doc_type": "other"})
         with self.assertRaises(S.ValidationError) as cm:                     # company details the document needs are never left blank
-            TPL.generate(self.con, self.path, KB, self.user, self.c, "TPL-MINUTES", {"record_id": mid})
-        self.assertEqual(set(cm.exception.errors), {"cin", "registered_office"})
-        TPL.generate(self.con, self.path, KB, self.user, self.c, "TPL-MINUTES",
-                     {"record_id": mid, "values": {"cin": "U00000KA2026PTC000000", "registered_office": "Test address"}})
+            GEN.generate(self.con, self.path, self.user, self.c, "TPL-MINUTES", {"record_id": mid})
+        self.assertEqual(set(cm.exception.errors), {"company.cin", "company.registered_office"})
+        self.con.execute("UPDATE companies SET cin = 'U00000KA2026PTC000000', registered_address = 'Test address' WHERE id = ?", (self.cid,))
+        self.c = self.co(self.cid)                                           # corrected in the company record, never typed into the document
+        GEN.generate(self.con, self.path, self.user, self.c, "TPL-MINUTES", {"record_id": mid})
         audit = set(self.audit_actions())
         for a in ("corporate.director_appointed", "director.updated", "corporate.director_resigned", "shareholder.added",
                   "corporate.shares_allotted", "corporate.shares_transferred", "meeting.created", "meeting.attendance",

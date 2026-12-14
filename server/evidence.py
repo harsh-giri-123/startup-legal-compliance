@@ -155,7 +155,8 @@ def upload(con, db_path, user, company, task_id, data: bytes, file_name, categor
 # Phase 4 repository categories (Part 5.1) and the default for each Phase 3 evidence category
 REPO_CATEGORIES = [("incorporation", "Incorporation documents"), ("director", "Director documents"),
                    ("shareholder", "Shareholder documents"), ("meeting", "Meeting documents"),
-                   ("financial", "Financial and audit documents"), ("compliance", "Compliance documents")]
+                   ("financial", "Financial and audit documents"), ("compliance", "Compliance documents"),
+                   ("resolution", "Resolutions"), ("share_capital", "Share capital documents"), ("general", "General corporate documents")]
 REPO_LABEL = dict(REPO_CATEGORIES)
 REPO_OF = {"board_minutes": "meeting", "board_resolution": "meeting", "share_certificate": "shareholder",
            "financial_statements": "financial", "auditor_appointment": "financial", "filing_acknowledgement": "compliance",

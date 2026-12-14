@@ -14,7 +14,8 @@ SCHEMA = os.path.join(ROOT, "db", "phase2_schema.sql")
 SCHEMA_P3 = os.path.join(ROOT, "db", "phase3_schema.sql")
 SCHEMA_P4 = os.path.join(ROOT, "db", "phase4_schema.sql")
 SCHEMA_TENANCY = os.path.join(ROOT, "db", "tenancy_schema.sql")
-SCHEMA_VERSION = 5   # 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
+SCHEMA_DOCGEN = os.path.join(ROOT, "db", "docgen_schema.sql")
+SCHEMA_VERSION = 6   # 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
                      # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
@@ -55,6 +56,43 @@ SNAPSHOT_COLS = {"snapshot_type": "TEXT DEFAULT 'transaction'", "class_totals_js
 ORGANISATION_COLS = {"slug": "TEXT", "status": "TEXT NOT NULL DEFAULT 'active'", "settings_json": "TEXT", "updated_at": "TEXT"}
 SESSION_COLS = {"auth_kind": "TEXT NOT NULL DEFAULT 'oidc'", "kc_sid": "TEXT", "kc_sub": "TEXT", "tokens_sealed": "TEXT",
                 "access_expires_at": "TEXT"}
+# Schema v6: generated documents gain the template version, review workflow, version chain and filing details.
+GENERATED_V6 = """CREATE TABLE generated_documents_v6 (
+  id                    TEXT PRIMARY KEY,
+  company_id            TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  template_id           TEXT NOT NULL,
+  template_version      INTEGER NOT NULL DEFAULT 1,
+  template_version_id   TEXT REFERENCES document_template_versions(id) ON DELETE SET NULL,
+  template_version_label TEXT,
+  template_status       TEXT NOT NULL,
+  document_name         TEXT,
+  document_category     TEXT,
+  output_format         TEXT NOT NULL DEFAULT 'docx_pdf' CHECK (output_format IN ('docx','pdf','docx_pdf')),
+  generation_status     TEXT NOT NULL DEFAULT 'generated' CHECK (generation_status IN ('generated','failed')),
+  review_status         TEXT NOT NULL DEFAULT 'generated' CHECK (review_status IN ('generated','draft','under_review','changes_requested',
+                                                                                     'approved','rejected','signed','filed','archived')),
+  mode                  TEXT NOT NULL DEFAULT 'draft' CHECK (mode IN ('standard','draft','exceptional','legacy')),
+  inputs_json           TEXT NOT NULL,
+  context_sha256        TEXT,
+  docx_document_id      TEXT REFERENCES evidence(id) ON DELETE SET NULL,
+  pdf_document_id       TEXT REFERENCES evidence(id) ON DELETE SET NULL,
+  related_record_type   TEXT,
+  related_record_id     TEXT,
+  root_id               TEXT,
+  version_no            INTEGER NOT NULL DEFAULT 1,
+  superseded_at         TEXT,
+  draft_label           TEXT,
+  warnings_json         TEXT,
+  manually_edited       INTEGER NOT NULL DEFAULT 0 CHECK (manually_edited IN (0,1)),
+  signed_on             TEXT,
+  signed_by_names       TEXT,
+  filing_reference      TEXT,
+  filed_on              TEXT,
+  is_sample             INTEGER NOT NULL DEFAULT 0 CHECK (is_sample IN (0,1)),
+  created_by            TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at            TEXT NOT NULL,
+  updated_at            TEXT NOT NULL
+)"""
 SHAREHOLDER_COLS = {"email": "TEXT", "phone": "TEXT", "address": "TEXT", "holder_category": "TEXT", "is_sample_party": "INTEGER"}
 
 
@@ -147,6 +185,41 @@ def _upgrade_share_ledger(con):
 def make_slug(name, ident):
     base = re.sub(r"[^a-z0-9]+", "-", (name or "").lower()).strip("-")[:40].strip("-") or "org"
     return f"{base}-{ident[:6]}"
+
+
+def _upgrade_docgen(con):
+    """v6: rebuild generated_documents with the review workflow (rows kept; old review states mapped), then the new tables."""
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(generated_documents)")}
+    with open(SCHEMA_DOCGEN, encoding="utf-8") as f:
+        ddl = f.read()
+    if "template_version_id" not in cols:
+        con.execute("PRAGMA foreign_keys = OFF")
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            # the template tables first, so the rebuilt table can reference them
+            for stmt in [x for x in ddl.split(";\n") if "CREATE TABLE IF NOT EXISTS document_template" in x]:
+                con.execute(stmt)
+            con.execute(GENERATED_V6)
+            con.execute("INSERT INTO generated_documents_v6 (id, company_id, template_id, template_version, template_status, inputs_json, "
+                        "docx_document_id, pdf_document_id, related_record_type, related_record_id, review_status, is_sample, created_by, created_at, "
+                        "updated_at, root_id, mode, template_version_label) "
+                        "SELECT id, company_id, template_id, template_version, template_status, inputs_json, docx_document_id, pdf_document_id, "
+                        "related_record_type, related_record_id, CASE review_status WHEN 'draft' THEN 'draft' ELSE 'approved' END, is_sample, "
+                        "created_by, created_at, created_at, id, 'legacy', 'v' || template_version || ' (before the template engine)' FROM generated_documents")
+            con.execute("DROP TABLE generated_documents")
+            con.execute("ALTER TABLE generated_documents_v6 RENAME TO generated_documents")
+            bad = con.execute("PRAGMA foreign_key_check('generated_documents')").fetchall()
+            if bad:
+                raise RuntimeError(f"foreign key check failed after the generated documents upgrade: {len(bad)} rows")
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+        finally:
+            con.execute("PRAGMA foreign_keys = ON")
+    con.execute("CREATE INDEX IF NOT EXISTS ix_generated_company ON generated_documents(company_id, created_at)")
+    con.executescript(ddl)
 
 
 def _tenancy_ddl(sql, table):
@@ -305,6 +378,7 @@ def migrate(path: str, kb) -> None:
         with open(SCHEMA_TENANCY, encoding="utf-8") as f:
             con.executescript(f.read())
         _upgrade_tenancy(con)
+        _upgrade_docgen(con)
         with transaction(con):
             for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS)):
                 have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
@@ -316,6 +390,8 @@ def migrate(path: str, kb) -> None:
                             (make_slug(o["name"], o["id"]), o["created_at"], o["id"]))
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_organisations_slug ON organisations(slug)")
             _seed_rbac(con)
+            from . import doc_templates as TPL
+            TPL.seed_builtin(con, path)
             for v in range(1, SCHEMA_VERSION + 1):
                 if not con.execute("SELECT 1 FROM schema_migrations WHERE version = ?", (v,)).fetchone():
                     con.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (v, now()))

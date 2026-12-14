@@ -235,7 +235,7 @@ class FakeIdP:
                 if not email:
                     return h._send(200, self._picker(q).encode(), "text/html; charset=utf-8")
                 sub = next((s for s, u in self.users.items() if u["email"] == email), None) or self.add_user(
-                    email, email.split("@")[0].replace(".", " ").title(), roles=["platform_super_admin"] if email.startswith("platform-admin") else ())
+                    email, email.split("@")[0].replace(".", " ").title(), roles=_dev_roles(email))
             if sub not in self.users or not self.users[sub]["enabled"]:
                 return h._send(400, {"error": "login_required"})
             sid = secrets.token_hex(8)
@@ -307,6 +307,16 @@ class FakeIdP:
         h._send(404, {"error": "not_found"})
 
 
+def _dev_roles(email):
+    """Development sign-in only: the email prefix chooses a platform realm role (platform-admin…, template-manager…,
+    template-reviewer…); everyone else has none."""
+    for prefix, role in (("platform-admin", "platform_super_admin"), ("template-manager", "platform_template_manager"),
+                         ("template-reviewer", "platform_template_reviewer")):
+        if email.startswith(prefix):
+            return [role]
+    return []
+
+
 def main(argv=None):
     """python3 -m tests.support.fake_idp --port 8090: a development identity provider (never in production)."""
     import argparse
@@ -327,3 +337,4 @@ def main(argv=None):
 
 if __name__ == "__main__":
     main()
+

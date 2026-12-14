@@ -80,13 +80,13 @@ class DocsAPI(unittest.TestCase):
         s, b = self.a.upload(self.B + "/documents?name=a.pdf&doc_type=other&link_type=meeting&link_id=" + "f" * 32, PDF)
         self.assertEqual(s, 422)
 
-    # ---- generator
+    # ---- generator (the template engine; detailed engine tests are in test_doc_engine.py)
     def test_generate_docx_and_pdf(self):
-        s, b = self.a.post(self.B + "/templates/TPL-AUDITOR-APPT/generate", {"values": {"appointment_type": "first", "meeting_date": days(-1),
+        s, b = self.a.post(self.B + "/templates/TPL-AUDITOR-APPT/generate", {"inputs": {"appointment_type": "first", "meeting_date": days(-1),
                                                                                          "auditor_name": "Example & Co (sample)", "firm_registration_number": "000000S",
                                                                                          "consent_received": "no"}})
         self.assertEqual(s, 201, b)
-        self.assertEqual(b["template_status"], "under_review")
+        self.assertEqual((b["template_status"], b["mode"]), ("under_review", "draft"))
         self.assertTrue(any("not been approved" in w for w in b["warnings"]))
         self.assertTrue(any("consent" in w.lower() for w in b["warnings"]))
         s, docx, _ = self.a.req("GET", self.B + f"/evidence/{b['documents']['docx']}/download", raw=True)
@@ -96,52 +96,53 @@ class DocsAPI(unittest.TestCase):
         self.assertIn("Example &amp; Co (sample)", xml)
         self.assertIn("NOT LEGALLY REVIEWED", z.read("word/header1.xml").decode())
         self.assertIn("NUMPAGES", z.read("word/footer1.xml").decode())
-        self.assertIn("U62011KA2026PTC900001", z.read("word/header1.xml").decode())   # CIN auto-filled
+        self.assertIn("U62011KA2026PTC900001", z.read("word/header1.xml").decode())   # CIN from the company profile
         s, pdf, _ = self.a.req("GET", self.B + f"/evidence/{b['documents']['pdf']}/download", raw=True)
         self.assertTrue(pdf.startswith(b"%PDF"))
         self.assertIn(b"DRAFT - NOT LEGALLY REVIEWED", pdf)
         self.assertIn(b"Page 1 of", pdf)
-        gen = self.a.get(self.B + "/templates")[1]["generated"]
-        self.assertEqual(gen[0]["review_status"], "draft")
-        s, g = self.a.put(self.B + f"/generated/{b['id']}", {"review_status": "professionally_reviewed"})
-        self.assertEqual(g["review_status"], "professionally_reviewed")
+        gen = self.a.get(self.B + "/generated")[1]["documents"]
+        self.assertEqual(gen[0]["review_status"], "generated")
+        s, g = self.a.post(self.B + f"/generated/{b['id']}/submit", {})
+        self.assertEqual((s, g["review_status"]), (200, "under_review"))
 
     def test_required_fields_are_never_omitted(self):
-        s, b = self.a.post(self.B + "/templates/TPL-AUDITOR-APPT/generate", {"values": {"appointment_type": "first"}})
+        s, b = self.a.post(self.B + "/templates/TPL-AUDITOR-APPT/generate", {"inputs": {"appointment_type": "first"}})
         self.assertEqual(s, 422)
-        self.assertTrue({"auditor_name", "firm_registration_number", "meeting_date", "consent_received"} <= set(b["fields"]))
+        self.assertTrue({"inputs.auditor_name", "inputs.firm_registration_number", "inputs.meeting_date", "inputs.consent_received"} <= set(b["fields"]))
         up = self.meeting("Q4 review")
-        s, b = self.a.get(self.B + f"/templates/TPL-BOARD-NOTICE?record_id={up['id']}")
-        vc = next(f for f in b["fields"] if f["key"] == "vc_details")
+        s, b = self.a.get(self.B + f"/templates/TPL-BOARD-NOTICE?record.meeting={up['id']}")
+        vc = next(f for f in b["inputs"] if f["key"] == "vc_details")
         self.assertTrue(vc["required"])                                        # conditional: video meeting
-        s, b = self.a.post(self.B + "/templates/TPL-BOARD-NOTICE/generate", {"record_id": up["id"], "values": {}})
+        s, b = self.a.post(self.B + "/templates/TPL-BOARD-NOTICE/generate", {"records": {"meeting": up["id"]}, "inputs": {}})
         self.assertEqual(s, 422)
-        self.assertIn("vc_details", b["fields"])
-        s, b = self.a.post(self.B + "/templates/TPL-BOARD-NOTICE/generate", {"record_id": up["id"], "values": {"vc_details": "Link by email"}})
+        self.assertIn("inputs.vc_details", b["fields"])
+        s, b = self.a.post(self.B + "/templates/TPL-BOARD-NOTICE/generate", {"records": {"meeting": up["id"]}, "inputs": {"vc_details": "Link by email"}})
         self.assertEqual(s, 201, b)
         self.assertEqual(self.a.get(self.B + f"/meetings/{up['id']}")[1]["meeting"]["notice_status"], "prepared")   # prepared, not "sent"
 
     def test_every_template_generates_from_sample_records(self):
         s, reg = self.a.get(self.B + "/templates")
-        self.assertEqual(len(reg["templates"]), 11)
+        self.assertEqual(len(reg["templates"]), 13)
         for t in reg["templates"]:
-            self.assertTrue(t["provisions"] and all(p["source_id"].startswith("SRC-") for p in t["provisions"]), t["id"])
-            self.assertIn(t["status"], ("under_review", "approved", "draft", "deprecated"))
+            self.assertTrue(t["category"] == "general" or (t["legal_references"] and all(p["source_id"].startswith("SRC-") for p in t["legal_references"])), t["id"])
+            self.assertEqual((t["status"], t["mode"]), ("under_review", "draft"))   # nothing is approved by seeding
         made = set()
         for t in reg["templates"]:
             s, pf = self.a.get(self.B + f"/templates/{t['id']}")
-            for rec in (pf["records"] or [None]):
-                rid = rec["id"] if rec else None
-                s, pf2 = self.a.get(self.B + f"/templates/{t['id']}" + (f"?record_id={rid}" if rid else ""))
+            slot = pf["records"][0]["slot"] if pf["records"] else None
+            for rec in (pf["records"][0]["choices"] if slot else [None]):
+                recs = {slot: rec["id"]} if rec else {}
+                s, pf2 = self.a.post(self.B + f"/templates/{t['id']}/check", {"records": recs})
                 vals = {}
-                for f in pf2["fields"]:
+                for f in pf2["inputs"]:
                     if f["required"] and f["value"] in (None, ""):
-                        vals[f["key"]] = {"date": days(-1), "number": 1, "select": (f.get("options") or [{}])[0].get("value"),
-                                          "party": (rec or {}).get("parties", [{}])[0].get("id")}.get(f["type"], "Test value")
-                if t["id"] == "TPL-SHARE-CERT":
-                    p = rec["parties"][0]
-                    vals.update(holder_id=p["id"], distinctive_from=1, distinctive_to=p["quantity"])
-                s, b = self.a.post(self.B + f"/templates/{t['id']}/generate", {"record_id": rid, "values": vals})
+                        vals[f["key"]] = {"date": days(-1), "number": 1, "money": 10, "select": (f.get("options") or [{}])[0].get("value"),
+                                          "pick": (f.get("options") or [{}])[0].get("value")}.get(f["type"], "Test value")
+                if t["id"] == "TPL-SHARE-CERT" and pf2["inputs"][0]["options"]:
+                    q = int(pf2["inputs"][0]["options"][0]["label"].rsplit("(", 1)[1].split(" ")[0].replace(",", ""))
+                    vals.update(distinctive_from=1, distinctive_to=q)
+                s, b = self.a.post(self.B + f"/templates/{t['id']}/generate", {"records": recs, "inputs": vals})
                 if s == 201:
                     made.add(t["id"])
                     break
@@ -149,9 +150,11 @@ class DocsAPI(unittest.TestCase):
 
     def test_template_review_status(self):
         s, _ = self.a.get("/api/admin/templates")
-        self.assertEqual(s, 404)                                               # founders cannot review templates
+        self.assertEqual(s, 404)                                               # founders cannot see template administration
         s, _ = self.a.put("/api/admin/templates/TPL-AGENDA", {"status": "approved", "reviewer_name": "x"})
         self.assertEqual(s, 404)
+        v = self.a.get(self.B + "/templates/TPL-AGENDA")[1]["template"]["version_id"]
+        self.assertEqual(self.a.post(f"/api/admin/template-versions/{v}/approve", {"reviewer_name": "x"})[0], 404)
 
     # ---- permissions and isolation
     def test_read_only_role(self):
@@ -195,7 +198,7 @@ class DocsAPI(unittest.TestCase):
 
 
 class TemplateApproval(unittest.TestCase):
-    """A platform administrator records a qualified review; only then is a template presented as ready."""
+    """A template reviewer records a qualified review of a version; only then is the template used for standard documents."""
 
     def setUp(self):
         self.srv = LiveServer()
@@ -209,25 +212,28 @@ class TemplateApproval(unittest.TestCase):
         self.srv.close()
 
     def test_approval_flow(self):
-        s, b = self.adm.put("/api/admin/templates/TPL-AGENDA", {"status": "approved"})
+        reg = {t["id"]: t for t in self.adm.get(self.B + "/templates")[1]["templates"]}
+        vid = reg["TPL-AGENDA"]["version_id"]
+        s, b = self.adm.post(f"/api/admin/template-versions/{vid}/approve", {"legal_reference_status": "verified"})
         self.assertEqual(s, 422)                                               # reviewer must be named
-        s, b = self.adm.put("/api/admin/templates/TPL-AGENDA", {"status": "approved", "reviewer_name": "Test Reviewer, ACS (test only)"})
-        self.assertEqual((s, b["status"], b["ready"]), (200, "approved", True))
+        s, b = self.adm.post(f"/api/admin/template-versions/{vid}/approve", {"reviewer_name": "Test Reviewer, ACS (test only)",
+                                                                             "legal_reference_status": "verified"})
+        self.assertEqual((s, b["status"]), (200, "approved"))
         reg = {t["id"]: t for t in self.adm.get(self.B + "/templates")[1]["templates"]}
         self.assertTrue(reg["TPL-AGENDA"]["ready"])
         self.assertFalse(reg["TPL-MINUTES"]["ready"])
         m = next(x for x in self.adm.get(self.B + "/meetings")[1]["meetings"] if "Q4" in x["title"])
-        s, g = self.adm.post(self.B + "/templates/TPL-AGENDA/generate", {"record_id": m["id"]})
-        self.assertEqual(s, 201, g)
+        s, g = self.adm.post(self.B + "/templates/TPL-AGENDA/generate", {"records": {"meeting": m["id"]}, "mode": "standard"})
+        self.assertEqual((s, g["mode"]), (201, "standard"))
         self.assertFalse(any("not been approved" in w for w in g["warnings"]))
         s, pdf, _ = self.adm.req("GET", self.B + f"/evidence/{g['documents']['pdf']}/download", raw=True)
-        self.assertIn(b"SUBJECT TO PROFESSIONAL REVIEW", pdf)                 # generated documents are always drafts
         self.assertNotIn(b"NOT LEGALLY REVIEWED", pdf)
-        s, b = self.adm.put("/api/admin/templates/TPL-AGENDA", {"status": "deprecated", "notes": "Superseded"})
-        s, g = self.adm.post(self.B + "/templates/TPL-AGENDA/generate", {"record_id": m["id"]})
-        self.assertEqual(s, 422)
-        hist = next(t for t in self.adm.get("/api/admin/templates")[1]["templates"] if t["id"] == "TPL-AGENDA")["history"]
-        self.assertEqual([h["review_status"] for h in hist], ["deprecated", "approved"])
+        self.assertIn(b"FICTIONAL DEMO DOCUMENT", pdf)                         # sample company: always marked fictional
+        s, b = self.adm.post(f"/api/admin/template-versions/{vid}/deprecate", {"comments": "Superseded"})
+        s, g = self.adm.post(self.B + "/templates/TPL-AGENDA/generate", {"records": {"meeting": m["id"]}})
+        self.assertEqual(s, 422)                                               # no approved or under-review version left
+        hist = self.adm.get("/api/admin/templates/TPL-AGENDA")[1]["history"]
+        self.assertEqual([h["action"] for h in hist][:3], ["deprecated", "approved", "seeded"])
 
 
 if __name__ == "__main__":

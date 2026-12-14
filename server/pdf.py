@@ -6,7 +6,8 @@ WinAnsi range; other characters are replaced, so the output is always a valid PD
 from __future__ import annotations
 
 PAGE_W, PAGE_H, MARGIN = 595, 842, 50
-REPL = {"–": "-", "—": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "₹": "Rs ", "…": "...", "÷": "/", "•": "-", "→": "->"}
+PAGE_BREAK = ("\f",)
+REPL = {"–": "-", "—": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "₹": "Rs ", "…": "...", "÷": "/", "•": "-", "→": "->", "\t": "  "}
 
 
 def _esc(s: str) -> str:
@@ -36,20 +37,31 @@ def render(lines, header=(), banner=None) -> bytes:
     norm = [(l, 10, False) if isinstance(l, str) else l for l in lines]
     top = PAGE_H - MARGIN - (12 * len(header)) - (14 if banner else 0)
     pages, cur, y = [], [], top
-    for text, size, bold in norm:
+    for item in norm:
+        if item == PAGE_BREAK:
+            if cur:
+                pages.append(cur)
+                cur, y = [], top
+            continue
+        text, size, bold = item[:3]
+        align = item[3] if len(item) > 3 else None
         lead = size + 4
         if y - lead < MARGIN:
             pages.append(cur)
             cur, y = [], top
         y -= lead
-        cur.append((text, size, bold, y))
+        x = MARGIN
+        if align in ("center", "right"):
+            width = len(_esc(text)) * size * 0.5          # Helvetica: about half an em per character
+            x = max(MARGIN, (PAGE_W - width) / 2 if align == "center" else PAGE_W - MARGIN - width)
+        cur.append((text, size, bold, y, x))
     pages.append(cur)
     objs = ["<< /Type /Catalog /Pages 2 0 R >>", None,
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
             "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"]
     kids = []
     for i, pg in enumerate(pages):
-        body = "".join(f"BT /{'F2' if b else 'F1'} {s} Tf {MARGIN} {yy} Td ({_esc(t)}) Tj ET\n" for t, s, b, yy in pg)
+        body = "".join(f"BT /{'F2' if b else 'F1'} {s} Tf {xx:.1f} {yy} Td ({_esc(t)}) Tj ET\n" for t, s, b, yy, xx in pg)
         hy = PAGE_H - 30
         if banner:
             body += f"BT /F2 9 Tf {MARGIN} {hy} Td ({_esc(banner)}) Tj ET\n"
@@ -86,9 +98,15 @@ def render_blocks(blocks, header=(), banner=None) -> bytes:
     for b in blocks:
         k = b[0]
         if k == "title":
-            L += [(t, 14, True) for t in wrap(b[1], 60)] + [("", 6, False)]
+            L += [(t, 14, True, "center") for t in wrap(b[1], 60)] + [("", 6, False)]
+        elif k == "center":
+            L += [(t, 10, False, "center") for t in wrap(b[1], 95)] + [("", 4, False)]
+        elif k == "right":
+            L += [(t, 10, False, "right") for t in wrap(b[1], 95)]
+        elif k == "pagebreak":
+            L.append(PAGE_BREAK)
         elif k == "subtitle":
-            L += [(t, 9, False) for t in wrap(b[1], 105)]
+            L += [(t, 9, False, "center") for t in wrap(b[1], 105)]
         elif k == "h":
             L += [("", 6, False)] + [(t, 11, True) for t in wrap(b[1], 85)]
         elif k == "p":
@@ -110,7 +128,9 @@ def render_blocks(blocks, header=(), banner=None) -> bytes:
         elif k == "sig":
             L += [("", 10, False), ("", 10, False)]
             for blk in b[1]:
-                L += [("____________________________", 10, False)] + [(t, 9, i == 0) for i, t in enumerate(blk)] + [("", 8, False)]
+                if not blk or not str(blk[0]).startswith("____"):
+                    L.append(("____________________________", 10, False))
+                L += [(t, 9, i == 0 or str(blk[0]).startswith("____") and i == 1) for i, t in enumerate(blk)] + [("", 8, False)]
         elif k == "space":
             L.append(("", 8, False))
     return render(L, header=header, banner=banner)

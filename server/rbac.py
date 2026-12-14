@@ -12,7 +12,11 @@ permissions: they apply only to compliance tasks assigned to the user.
 """
 from __future__ import annotations
 
-PLATFORM_ROLES = ("platform_super_admin", "platform_support")
+PLATFORM_ROLES = ("platform_super_admin", "platform_support", "platform_template_manager", "platform_template_reviewer")
+# Document templates are platform content (one controlled library for every tenant). Managers create, edit and submit
+# versions; reviewers record the outcome of a qualified legal review. platform_super_admin holds both.
+TEMPLATE_MANAGERS = {"platform_super_admin", "platform_template_manager"}
+TEMPLATE_REVIEWERS = {"platform_super_admin", "platform_template_reviewer"}
 
 # id, label, description, scope, rank (higher = more authority; used to stop admins from editing owners)
 ROLES = [
@@ -64,6 +68,8 @@ PERMISSIONS = [
     ("shares.correct", "Correct or reverse share ledger entries", "governance", True),
     ("documents.read", "View documents", "documents", False),
     ("documents.manage", "Upload, version and generate documents", "documents", True),
+    ("documents.review", "Review and approve generated documents", "documents", True),
+    ("documents.template_exception", "Use a deprecated template for an exceptional case", "documents", False),
     ("audit_logs.read", "View the organisation audit log", "audit", True),
     ("audit_logs.read_company", "View the audit log of my companies", "audit", True),
     ("legal_rules.read", "View the legal database", "legal", False),
@@ -82,14 +88,15 @@ _WORK = {"company.update", "compliance.update", "compliance.update_assigned", "c
          "compliance.evidence.upload", "compliance.evidence.upload_assigned", "compliance.evidence.verify",
          "compliance.report.generate", "governance.manage", "governance.comment", "minutes.approve", "documents.manage"}
 _TENANT_ADMIN = {"tenant.update", "tenant.users.read", "tenant.users.invite", "tenant.users.manage", "tenant.roles.manage",
-                 "company.create", "company.delete", "company.members.manage", "shares.correct", "audit_logs.read"}
+                 "company.create", "company.delete", "company.members.manage", "shares.correct", "audit_logs.read",
+                 "documents.review", "documents.template_exception"}
 
 DEFAULTS = {
     "tenant_owner": _ALL_READ | _WORK | _TENANT_ADMIN,
     "tenant_admin": _ALL_READ | _WORK | _TENANT_ADMIN,
     "compliance_manager": _ALL_READ | _WORK | {"audit_logs.read"},
-    "legal_professional": _ALL_READ | _WORK | {"audit_logs.read_company"},
-    "company_director": _ALL_READ | {"compliance.update_assigned", "compliance.note", "governance.comment"},
+    "legal_professional": _ALL_READ | _WORK | {"audit_logs.read_company", "documents.review"},
+    "company_director": _ALL_READ | {"compliance.update_assigned", "compliance.note", "governance.comment", "documents.review"},
     "compliance_employee": _ALL_READ | {"compliance.update_assigned", "compliance.note", "compliance.evidence.upload_assigned",
                                         "governance.comment"},
     "auditor": _ALL_READ | {"audit_logs.read"},

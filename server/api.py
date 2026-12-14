@@ -311,10 +311,17 @@ class Handler(BaseHTTPRequestHandler):
                         raise HttpError(403, "Your session has expired. Refresh the page and try again.")
                     if admin:
                         roles = set(user["platform_roles"].split())
-                        if not roles & {"platform_super_admin", "platform_support"}:
-                            raise HttpError(404, "Not found.")
-                        if method != "GET" and "platform_super_admin" not in roles:
-                            raise HttpError(403, "Platform support accounts have read-only access.")
+                        if admin == "templates":     # template library: managers, reviewers, super admins (support: read-only)
+                            from . import rbac as R
+                            if not roles & (R.TEMPLATE_MANAGERS | R.TEMPLATE_REVIEWERS | {"platform_support"}):
+                                raise HttpError(404, "Not found.")
+                            if method != "GET" and not roles & (R.TEMPLATE_MANAGERS | R.TEMPLATE_REVIEWERS):
+                                raise HttpError(403, "Platform support accounts have read-only access.")
+                        else:
+                            if not roles & {"platform_super_admin", "platform_support"}:
+                                raise HttpError(404, "Not found.")
+                            if method != "GET" and "platform_super_admin" not in roles:
+                                raise HttpError(403, "Platform support accounts have read-only access.")
                 ctx["body"] = self.body() if method in ("POST", "PUT") and not getattr(fn, "raw", False) else {}
                 return fn(self, ctx, *mt.groups())
             known = any(rx.match(url.path) for _, rx, *_ in ROUTES)

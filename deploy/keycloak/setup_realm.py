@@ -91,6 +91,13 @@ def main():
     else:
         print(f"realm {realm_name} exists: keeping users and settings")
     with open(os.path.join(HERE, "legalops-realm.json")) as f:
+        roles_wanted = json.loads(substitute(f.read(), {**env, "LEGALOPS_CLIENT_SECRET": secret or "x"}))["roles"]["realm"]
+    for role in roles_wanted:                       # platform roles added after the realm was created (idempotent)
+        s, _ = req("GET", f"{kc}/admin/realms/{realm_name}/roles/{role['name']}", t)
+        if s == 404:
+            s, _ = req("POST", f"{kc}/admin/realms/{realm_name}/roles", t, role)
+            print(f"realm role {role['name']}: " + ("created" if s in (200, 201, 204) else f"failed ({s})"))
+    with open(os.path.join(HERE, "legalops-realm.json")) as f:
         want = next(c for c in json.loads(substitute(f.read(), {**env, "LEGALOPS_CLIENT_SECRET": secret or "x"}))["clients"] if c["clientId"] == "legalops-web")
     s, cs = req("GET", f"{kc}/admin/realms/{realm_name}/clients?clientId=legalops-web", t)
     if s != 200 or not cs:

@@ -1,656 +1,744 @@
-"""Central template registry and document generator (Phase 4, Part 6).
+"""TemplateManagementService: the central, versioned template library (platform content shared by every tenant).
 
-Every template is defined here, on the server: id, name, category, company types, legal provisions with their KB source,
-version, effective date, fields (with auto-fill and conditions), conditional sections, output formats, review status
-and a complexity flag. The browser only renders what this registry describes.
+  * A template (document_templates) has versions (document_template_versions). A version's content can change only while
+    it is a Draft; Under review, Approved, Deprecated and Archived versions are immutable (database trigger). Changing an
+    approved template means creating a new version, which needs its own review. Generated documents keep the exact
+    version they were made from; nothing is regenerated when a template changes.
+  * Lifecycle: Draft → (submit) Under review → (approve) Approved | (request changes) Draft | (reject) Archived;
+    Approved → (deprecate) Deprecated → (archive) Archived. Approving a new version deprecates the previous approved one.
+  * Roles (Keycloak realm roles, rbac.TEMPLATE_MANAGERS / TEMPLATE_REVIEWERS): managers create, edit, upload, validate,
+    submit, deprecate and archive; reviewers approve, request changes or reject, and must name the qualified professional
+    and state whether the legal references were verified. Nobody approves a version they created or submitted.
+  * Built-in templates (server/template_library) are seeded once as version 1.0, "Under review". Seeding never approves
+    anything and never overwrites a template that already exists.
+  * Template files are DOCX, stored content-addressed in <db dir>/templates/<sha256>.docx (mode 0600), outside the web root.
 
-Review status. A template is "ready" only when its current version has been approved by a qualified reviewer, recorded by
-a platform administrator in template_reviews. Until then every template ships as "Under legal review"; documents it
-produces carry the banner "DRAFT – NOT LEGALLY REVIEWED" on every page and a warning in the app. Generated documents are
-always stored as drafts (review_status 'draft') until the company records that a professional has reviewed them.
-
-Content. The templates contain only standard structure (headings, the facts the company recorded, and the statutory
-references listed with them). Wherever the law or the Articles leave a choice, the document carries a bracketed
-placeholder for the professional to complete, never an assumed answer. Required information is never silently left out:
-a missing required field stops generation with a message.
+Validation (validate) checks metadata, file safety, placeholder syntax, unknown fields, section structure, required and
+optional field definitions, rules and inputs, then renders the template with fictional sample data.
 """
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
+import json
+import os
+import re
 
-from . import access as AC
 from . import db as D
-from . import docx as DX
+from . import docgen_context as CTX
+from . import docgen_docx as G
+from . import docgen_lang as L
 from . import evidence as EV
-from . import pdf as PDF
+from . import rbac as R
 from . import security as S
 from . import store as ST
 
-STATUS = {"draft": "Draft", "under_review": "Under legal review", "approved": "Approved", "deprecated": "Deprecated"}
-BANNER = "DRAFT – NOT LEGALLY REVIEWED"
-REVIEW_BANNER = "DRAFT – SUBJECT TO PROFESSIONAL REVIEW"
-DOC_REVIEW = {"draft": "Draft", "professionally_reviewed": "Reviewed by a professional (as recorded by you)", "final": "Final (as recorded by you)"}
-
-COMPANY_FIELDS = [
-    {"key": "company_name", "label": "Company name", "type": "text", "required": True, "auto": "company.company_name"},
-    {"key": "cin", "label": "CIN", "type": "text", "required": "incorporated", "auto": "company.cin",
-     "help": "Corporate Identity Number from the Certificate of Incorporation."},
-    {"key": "registered_office", "label": "Registered office", "type": "textarea", "required": True, "auto": "company.registered_office"},
-    {"key": "document_date", "label": "Date of this document", "type": "date", "required": True, "auto": "today"},
-    {"key": "place", "label": "Place", "type": "text", "required": False, "auto": "company.registered_city"},
-]
-SIGNATORY = [
-    {"key": "signatory_name", "label": "Signed by (name)", "type": "text", "required": True, "auto": "record.default_signatory"},
-    {"key": "signatory_designation", "label": "Designation", "type": "text", "required": True, "auto": "record.default_designation"},
-    {"key": "signatory_din", "label": "DIN of signatory", "type": "text", "required": False, "auto": "record.default_din"},
-]
-YESNO = [{"value": "yes", "label": "Yes"}, {"value": "no", "label": "No / not yet"}]
+LIB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "template_library")
+CATEGORIES = [("incorporation", "Incorporation documents"), ("board_meetings", "Board meetings"), ("resolutions", "Resolutions"),
+              ("directors", "Directors"), ("shareholders", "Shareholders"), ("share_capital", "Share capital"), ("auditors", "Auditors"),
+              ("general", "General corporate documents")]
+CATEGORY_LABEL = dict(CATEGORIES)
+REPO_OF = {"incorporation": "incorporation", "board_meetings": "meeting", "resolutions": "resolution", "directors": "director",
+           "shareholders": "shareholder", "share_capital": "share_capital", "auditors": "financial", "general": "general"}
+STATUS = {"draft": "Draft", "under_review": "Under review", "approved": "Approved", "deprecated": "Deprecated", "archived": "Archived"}
+FORMATS = {"docx": "Word (DOCX)", "pdf": "PDF", "docx_pdf": "Word and PDF"}
+COMPANY_TYPES = {"PRIVATE_LIMITED": "Private limited company", "OPC": "One person company"}
+LEGAL_REF_STATUS = {"not_verified": "Not verified", "verified": "Verified by the reviewer", "not_applicable": "Not applicable (no statutory content)"}
+RULE_EFFECTS = {"block", "warn", "draft_label"}
+EFFECTS = {"meeting.notice_prepared"}
+PREVIEW_BANNER = "FICTIONAL SAMPLE DATA – TEMPLATE PREVIEW"
 
 
-def _src(section, source="SRC-001", note=None):
-    return {"reference": section, "source_id": source, **({"note": note} if note else {})}
+# ---------------------------------------------------------------- storage
+def templates_dir(db_path):
+    return os.path.join(os.path.dirname(os.path.abspath(db_path)), "templates")
 
 
-# ---------------------------------------------------------------- registry
-TEMPLATES = {
-    "TPL-BOARD-NOTICE": {
-        "name": "Notice of Board meeting", "category": "meeting", "record": "meeting", "record_filter": {"meeting_type": ["board"]},
-        "provisions": [_src("s.173(3) – notice of Board meetings"), _src("SS-1 – notice of meeting", "SRC-029")],
-        "fields": [{"key": "notice_date", "label": "Date of notice", "type": "date", "required": True, "auto": "today"},
-                   {"key": "vc_details", "label": "Video conference joining details", "type": "textarea",
-                    "required_if": {"record.mode": ["video", "hybrid"]}, "show_if": {"record.mode": ["video", "hybrid"]}},
-                   {"key": "shorter_notice", "label": "Called at shorter notice for urgent business?", "type": "select", "options": YESNO,
-                    "required": False}],
-        "sections": ["Video conference details (when the meeting is by video conference or hybrid)",
-                     "Shorter-notice statement (when called at shorter notice)"],
-        "complex": False, "marks_notice_prepared": True},
-    "TPL-AGENDA": {
-        "name": "Agenda", "category": "meeting", "record": "meeting",
-        "provisions": [_src("SS-1 / SS-2 – agenda and notes on agenda", "SRC-029")],
-        "fields": [], "sections": ["Notes on agenda items (when descriptions are recorded)"], "complex": False},
-    "TPL-MINUTES": {
-        "name": "Minutes of meeting", "category": "meeting", "record": "meeting", "record_filter": {"status": ["held"]},
-        "provisions": [_src("s.118 – minutes of proceedings"), _src("SS-1 / SS-2 – minutes", "SRC-029")],
-        "fields": [], "sections": ["Uses the latest version of the minutes prepared in the meeting"], "complex": True},
-    "TPL-BOARD-RES": {
-        "name": "Board resolution (certified copy)", "category": "meeting", "record": "resolution",
-        "record_filter": {"resolution_type": ["board", "circular"]},
-        "provisions": [_src("s.179 – powers of the Board"), _src("s.175 – resolutions by circulation")],
-        "fields": [], "sections": ["Certified true copy (approved resolutions) or draft for consideration (others)",
-                                   "Passed at a meeting or by circulation"], "complex": False},
-    "TPL-SH-RES": {
-        "name": "Shareholders' resolution (certified copy)", "category": "meeting", "record": "resolution",
-        "record_filter": {"resolution_type": ["ordinary", "special"]},
-        "provisions": [_src("s.114 – ordinary and special resolutions"), _src("s.102 – explanatory statement")],
-        "fields": [{"key": "explanatory_statement", "label": "Explanatory statement", "type": "textarea",
-                    "required_if": {"record.resolution_type": ["special"]},
-                    "help": "Required for special business (s.102). Your Company Secretary normally drafts this."}],
-        "sections": ["Ordinary or special resolution heading", "Explanatory statement (special business)"], "complex": True},
-    "TPL-AUDITOR-APPT": {
-        "name": "Board resolution – appointment of auditor", "category": "financial", "record": None,
-        "provisions": [_src("s.139(6) – first auditor"), _src("s.139(1) – appointment at AGM"), _src("s.141 – eligibility"),
-                       _src("Rule 4 – consent and certificate", "SRC-006")],
-        "fields": [{"key": "appointment_type", "label": "Appointment", "type": "select", "required": True,
-                    "options": [{"value": "first", "label": "First auditor (by the Board after incorporation)"},
-                                {"value": "agm", "label": "Recommendation to shareholders for appointment at the AGM"}]},
-                   {"key": "meeting_date", "label": "Board meeting date", "type": "date", "required": True},
-                   {"key": "auditor_name", "label": "Auditor / firm name", "type": "text", "required": True},
-                   {"key": "firm_registration_number", "label": "Firm registration number (ICAI)", "type": "text", "required": True},
-                   {"key": "auditor_address", "label": "Auditor's address", "type": "textarea", "required": False},
-                   {"key": "consent_received", "label": "Written consent and eligibility certificate received?", "type": "select",
-                    "options": YESNO, "required": True},
-                   {"key": "remuneration", "label": "Remuneration (leave blank if to be fixed later)", "type": "text", "required": False}],
-        "sections": ["First auditor or AGM recommendation wording", "Consent and certificate statement or a reminder to obtain it"],
-        "complex": True},
-    "TPL-DIR-APPT": {
-        "name": "Board resolution – appointment of director", "category": "director", "record": "director_event",
-        "record_filter": {"event_type": ["appointment"]},
-        "provisions": [_src("s.161(1) – additional director"), _src("s.152 – appointment and consent (DIR-2)"),
-                       _src("s.164 – disqualification (DIR-8 declaration)", "SRC-005"), _src("s.184(1) – disclosure of interest (MBP-1)")],
-        "fields": [{"key": "appointment_basis", "label": "Appointed as", "type": "select", "required": True,
-                    "options": [{"value": "additional", "label": "Additional director (by the Board)"},
-                                {"value": "general_meeting", "label": "Director, subject to shareholders' approval"}]},
-                   {"key": "meeting_date", "label": "Board meeting date", "type": "date", "required": True, "auto": "record.effective_date"},
-                   {"key": "consent_received", "label": "Consent to act (DIR-2) received?", "type": "select", "options": YESNO, "required": True},
-                   {"key": "dir8_received", "label": "Declaration of non-disqualification (DIR-8) received?", "type": "select", "options": YESNO,
-                    "required": True}],
-        "sections": ["Additional director tenure wording or shareholder approval wording", "Reminders for any document not yet received"],
-        "complex": True},
-    "TPL-DIR-RESIGN-ACK": {
-        "name": "Board resolution – noting a director's resignation", "category": "director", "record": "director_event",
-        "record_filter": {"event_type": ["resignation"]},
-        "provisions": [_src("s.168(1) – resignation of director")],
-        "fields": [{"key": "meeting_date", "label": "Board meeting date", "type": "date", "required": True}],
-        "sections": ["Reason (if recorded)"], "complex": False},
-    "TPL-SHARE-CERT": {
-        "name": "Share certificate", "category": "shareholder", "record": "share_transaction",
-        "record_filter": {"transaction_type": ["allotment", "initial_allotment", "opening_balance", "transfer"], "status": ["effective"]},
-        "provisions": [_src("s.46 – certificate of shares"), _src("Rule 5 – issue of share certificates (Form SH-1)", "SRC-007")],
-        "fields": [{"key": "holder_id", "label": "Shareholder", "type": "party", "required": True},
-                   {"key": "certificate_number", "label": "Certificate number", "type": "text", "required": True},
-                   {"key": "folio_number", "label": "Register folio number", "type": "text", "required": True},
-                   {"key": "distinctive_from", "label": "Distinctive numbers from", "type": "number", "required": True},
-                   {"key": "distinctive_to", "label": "Distinctive numbers to", "type": "number", "required": True},
-                   {"key": "paid_up_per_share", "label": "Amount paid up per share (₹)", "type": "number", "required": True},
-                   {"key": "signatory_1", "label": "Signed by – director", "type": "text", "required": True, "auto": "record.default_signatory"},
-                   {"key": "signatory_2", "label": "Signed by – second director or Company Secretary", "type": "text", "required": True}],
-        "sections": ["Certificate particulars from the share register"], "complex": True,
-        "warning": "The prescribed format is Form SH-1. Check this draft against the prescribed form, the stamp duty payable and "
-                   "your Articles before issuing a certificate. Many private companies must now issue shares only in demat form."},
-    "TPL-ALLOTMENT": {
-        "name": "Board resolution – allotment of shares", "category": "shareholder", "record": "share_transaction",
-        "record_filter": {"transaction_type": ["allotment"]},
-        "provisions": [_src("s.62(1)(a) – rights issue"), _src("s.62(1)(b) – employee stock options"),
-                       _src("s.42 / s.62(1)(c) – private placement / preferential allotment"), _src("s.39 – allotment"),
-                       _src("Rule 14 – private placement", "SRC-008")],
-        "fields": [{"key": "meeting_date", "label": "Board meeting date", "type": "date", "required": True},
-                   {"key": "legal_basis", "label": "Provision under which the shares are allotted", "type": "text",
-                    "required_if": {"record.issue_method": ["subscriber", "bonus", "other"]},
-                    "show_if": {"record.issue_method": ["subscriber", "bonus", "other"]}}],
-        "sections": ["Provision by issue method", "Allottee table from the share register"], "complex": True},
-    "TPL-TRANSFER": {
-        "name": "Board resolution – approval of share transfer", "category": "shareholder", "record": "share_transaction",
-        "record_filter": {"transaction_type": ["transfer"]},
-        "provisions": [_src("s.56(1) – transfer of securities (Form SH-4)"), _src("Rule 11 – instrument of transfer", "SRC-007")],
-        "fields": [{"key": "meeting_date", "label": "Board meeting date", "type": "date", "required": True},
-                   {"key": "stamp_duty_paid", "label": "Instrument duly stamped?", "type": "select", "options": YESNO, "required": True}],
-        "sections": ["Transfer particulars from the share register", "Reminder when stamping is not confirmed"], "complex": False},
-}
-VERSION = {k: 1 for k in TEMPLATES}
-EFFECTIVE = {k: "2026-12-14" for k in TEMPLATES}
-FORMATS = ["docx", "pdf"]
-COMPANY_TYPES = ["PRIVATE_LIMITED", "OPC"]
-for _k, _t in TEMPLATES.items():
-    _t.setdefault("company_types", COMPANY_TYPES)
-    _t.setdefault("formats", FORMATS)
-    if _k not in ("TPL-AGENDA", "TPL-SHARE-CERT", "TPL-MINUTES"):
-        _t["fields"] = list(_t["fields"]) + SIGNATORY
+def store_file(db_path, data):
+    sha = hashlib.sha256(data).hexdigest()
+    d = templates_dir(db_path)
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    path = os.path.join(d, sha + ".docx")
+    if not os.path.exists(path):
+        tmp = path + f".{os.getpid()}.tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    return sha
 
 
-# ---------------------------------------------------------------- review status
-def status_of(con, tid, version=None):
-    version = version or VERSION[tid]
-    r = D.row(con, "SELECT * FROM template_reviews WHERE template_id = ? AND template_version = ? ORDER BY at DESC, rowid DESC LIMIT 1", (tid, version))
-    return (r["review_status"] if r else "under_review"), r
-
-
-def registry(con, company=None):
-    out = []
-    for tid, t in TEMPLATES.items():
-        st, r = status_of(con, tid)
-        if company and company["company_type"] not in t["company_types"]:
-            continue
-        out.append({"id": tid, "name": t["name"], "category": t["category"], "category_label": EV.REPO_LABEL[t["category"]],
-                    "company_types": t["company_types"], "provisions": t["provisions"], "version": VERSION[tid], "effective_date": EFFECTIVE[tid],
-                    "fields": [f for f in COMPANY_FIELDS] + t["fields"], "sections": t["sections"], "formats": t["formats"],
-                    "record": t["record"], "record_filter": t.get("record_filter"), "status": st, "status_label": STATUS[st],
-                    "ready": st == "approved", "complex": t["complex"], "warning": t.get("warning"),
-                    "reviewed_by": r["reviewer_name"] if r else None, "reviewed_at": r["at"] if r else None})
-    return out
-
-
-def review_history(con, tid):
-    return D.rows(con, "SELECT template_version, review_status, reviewer_name, notes, at FROM template_reviews WHERE template_id = ? ORDER BY at DESC, rowid DESC", (tid,))
-
-
-def set_review(con, user, tid, data, ip=None):
-    """Platform administrators only (route admin=True). Records who reviewed which version and the outcome."""
-    if tid not in TEMPLATES:
+def read_file(db_path, sha):
+    if not re.fullmatch(r"[0-9a-f]{64}", sha or ""):
         raise ST.NotFound()
+    path = os.path.join(templates_dir(db_path), sha + ".docx")
+    if not os.path.isfile(path):
+        raise ST.NotFound()
+    with open(path, "rb") as f:
+        return f.read()
+
+
+# ---------------------------------------------------------------- built-in library
+def expand_includes(src):
+    out = []
+    for line in src.splitlines():
+        if line.strip().startswith("@include "):
+            with open(os.path.join(LIB, os.path.basename(line.strip()[9:].strip())), encoding="utf-8") as f:
+                out.append(f.read().rstrip("\n"))
+        else:
+            out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def library():
+    with open(os.path.join(LIB, "library.json"), encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _cfg_from_entry(e, common):
+    return {"records": e.get("records") or [], "inputs": e.get("inputs") or [], "required": list(common) + list(e.get("required") or []),
+            "optional": e.get("optional") or [], "rules": e.get("rules") or [], "effects": e.get("effects") or [],
+            "settings": {"date_format": L.DEFAULT_DATE_FORMAT, **(e.get("settings") or {})}, "complex": bool(e.get("complex")),
+            "warning": e.get("warning")}
+
+
+def _meta_from_entry(e):
+    return {"name": e["name"], "category": e["category"], "description": e.get("description"), "document_format": e.get("format", "docx_pdf"),
+            "company_types": e.get("company_types") or list(COMPANY_TYPES), "legal_references": e.get("legal_references") or []}
+
+
+def seed_builtin(con, db_path):
+    """Adds built-in templates that do not exist yet (version 1.0, Under review). Never approves, never overwrites."""
+    lib = library()
+    have = {r["id"] for r in D.rows(con, "SELECT id FROM document_templates")}
+    now = D.now()
+    for e in lib["templates"]:
+        if e["id"] in have:
+            continue
+        with open(os.path.join(LIB, e["source"]), encoding="utf-8") as f:
+            src = expand_includes(f.read())
+        sha = store_file(db_path, G.compile_markup(src, title=e["name"]))
+        meta, cfg = _meta_from_entry(e), _cfg_from_entry(e, lib["common_required"])
+        con.execute("INSERT INTO document_templates(id, name, category, description, document_format, applicable_company_types, legal_reference_json, "
+                    "is_builtin, created_at, updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)",
+                    (e["id"], meta["name"], meta["category"], meta["description"], meta["document_format"], D.jdump(meta["company_types"]),
+                     D.jdump(meta["legal_references"]), now, now))
+        vid = D.new_id()
+        con.execute("INSERT INTO document_template_versions(id, template_id, seq, version_number, status, source_kind, source_text, file_sha256, file_name, "
+                    "config_json, metadata_json, change_summary, legal_reference_status, created_at, updated_at) "
+                    "VALUES (?,?,1,'1.0','under_review','markup',?,?,?,?,?,?,?,?,?)",
+                    (vid, e["id"], src, sha, f"{e['id']}-1.0.docx", D.jdump(cfg), D.jdump(meta),
+                     "Built-in draft wording (Phase 4). Awaiting review by a qualified professional.",
+                     e.get("legal_reference_status", "not_verified"), now, now))
+        con.execute("INSERT INTO template_approval_history(id, template_id, template_version_id, version_number, action, to_status, comments, at) "
+                    "VALUES (?,?,?,?,?,?,?,?)", (D.new_id(), e["id"], vid, "1.0", "seeded", "under_review",
+                                                 "Built-in template added by the platform. Not approved: awaiting review by a qualified professional.", now))
+        # reviews recorded for the code-based Phase 4 template stay visible in the history (they do not approve this version)
+        for r in D.rows(con, "SELECT * FROM template_reviews WHERE template_id = ? ORDER BY at", (e["id"],)):
+            con.execute("INSERT INTO template_approval_history(id, template_id, version_number, user_id, action, to_status, comments, reviewer_name, at) "
+                        "VALUES (?,?,?,?,?,?,?,?,?)", (D.new_id(), e["id"], f"v{r['template_version']} (before the template engine)", r["reviewer_user_id"],
+                                                       "legacy_review", r["review_status"], r["notes"], r["reviewer_name"], r["at"]))
+
+
+# ---------------------------------------------------------------- reading
+VSQL = ("SELECT v.*, cu.name AS creator, su.name AS submitter, ru.name AS reviewer FROM document_template_versions v "
+        "LEFT JOIN users cu ON cu.id = v.created_by LEFT JOIN users su ON su.id = v.submitted_by LEFT JOIN users ru ON ru.id = v.reviewed_by ")
+
+
+def _version_row(v, tpl=None):
+    meta, cfg = D.jload(v["metadata_json"]) or {}, D.jload(v["config_json"]) or {}
+    return {"id": v["id"], "template_id": v["template_id"], "version": v["version_number"], "seq": v["seq"], "status": v["status"],
+            "status_label": STATUS[v["status"]], "source_kind": v["source_kind"], "file_name": v["file_name"], "file_sha256": v["file_sha256"],
+            "metadata": meta, "config": cfg, "effective_from": v["effective_from"], "change_summary": v["change_summary"],
+            "legal_reference_status": v["legal_reference_status"], "legal_reference_status_label": LEGAL_REF_STATUS[v["legal_reference_status"]],
+            "reviewer_name": v["reviewer_name"], "approved_at": v["approved_at"], "review_notes": v["review_notes"],
+            "created_at": v["created_at"], "updated_at": v["updated_at"], "submitted_at": v["submitted_at"],
+            "created_by": v.get("creator"), "submitted_by": v.get("submitter"), "reviewed_by": v.get("reviewer"),
+            "validation": D.jload(v["validation_json"]) if v["validation_json"] else None, "editable": v["status"] == "draft",
+            "is_current": bool(tpl and tpl["current_version_id"] == v["id"])}
+
+
+def get_version(con, vid):
+    v = D.row(con, VSQL + "WHERE v.id = ?", (vid if isinstance(vid, str) else "",))
+    if not v:
+        raise ST.NotFound()
+    return v
+
+
+def versions(con, tid):
+    return D.rows(con, VSQL + "WHERE v.template_id = ? ORDER BY v.seq DESC", (tid,))
+
+
+def get_template(con, tid):
+    t = D.row(con, "SELECT * FROM document_templates WHERE id = ?", (tid if isinstance(tid, str) else "",))
+    if not t:
+        raise ST.NotFound()
+    return t
+
+
+def _tpl_row(con, t, vs=None):
+    vs = vs if vs is not None else versions(con, t["id"])
+    cur = next((v for v in vs if v["id"] == t["current_version_id"]), None)
+    latest = vs[0] if vs else None
+    status = "archived" if t["archived_at"] else (cur["status"] if cur else (latest["status"] if latest else "draft"))
+    return {"id": t["id"], "name": t["name"], "category": t["category"], "category_label": CATEGORY_LABEL.get(t["category"], t["category"]),
+            "description": t["description"], "document_format": t["document_format"], "format_label": FORMATS.get(t["document_format"]),
+            "company_types": D.jload(t["applicable_company_types"]), "legal_references": D.jload(t["legal_reference_json"]),
+            "builtin": bool(t["is_builtin"]), "archived": bool(t["archived_at"]), "status": status, "status_label": STATUS[status],
+            "current_version": cur["version_number"] if cur else None, "current_version_id": t["current_version_id"],
+            "latest_version": latest["version_number"] if latest else None, "latest_status": latest["status"] if latest else None,
+            "versions": [{"id": v["id"], "version": v["version_number"], "status": v["status"], "status_label": STATUS[v["status"]],
+                          "approved_at": v["approved_at"], "reviewer_name": v["reviewer_name"], "created_at": v["created_at"]} for v in vs],
+            "created_at": t["created_at"], "updated_at": t["updated_at"]}
+
+
+def admin_list(con, q=None):
+    q = q or {}
     e = {}
-    st = S.clean_enum(data.get("status"), "status", e, list(STATUS), required=True)
-    name = S.clean_text(data.get("reviewer_name"), "reviewer_name", e, max_len=120, required=st == "approved")
-    notes = S.clean_text(data.get("notes"), "notes", e, max_len=1000, multiline=True)
-    if st == "approved" and not name:
-        e["reviewer_name"] = "Record the name and qualification of the professional who approved this template."
+    search = S.clean_text(q.get("search"), "search", e, max_len=100) if q.get("search") else None
+    cat = S.clean_enum(q.get("category"), "category", e, list(CATEGORY_LABEL)) if q.get("category") else None
+    st = S.clean_enum(q.get("status"), "status", e, list(STATUS)) if q.get("status") else None
     if e:
         raise S.ValidationError(e)
-    with D.transaction(con):
-        con.execute("INSERT INTO template_reviews(id, template_id, template_version, review_status, reviewer_name, reviewer_user_id, notes, at) "
-                    "VALUES (?,?,?,?,?,?,?,?)", (D.new_id(), tid, VERSION[tid], st, name, user["id"], notes, D.now()))
-        D.audit(con, user["id"], None, "template.review", "template", tid, {"status": st, "version": VERSION[tid]}, ip)
-    return [x for x in registry(con) if x["id"] == tid][0]
-
-
-# ---------------------------------------------------------------- records
-def _company_ctx(c):
-    from .meetings import registered_office
-    return {"company_name": c["company_name"], "cin": c["cin"], "registered_office": registered_office(c), "registered_city": c["registered_city"],
-            "incorporated": bool(c["incorporation_date"])}
-
-
-def _directors(con, cid):
-    return D.rows(con, "SELECT * FROM company_directors WHERE company_id = ? AND status = 'active' ORDER BY appointment_date, created_at", (cid,))
-
-
-def load_record(con, company, rtype, rid):
-    cid = company["id"]
-    if not rtype:
-        d = _directors(con, cid)
-        return {"default_signatory": d[0]["full_name"] if d else None, "default_designation": d[0]["designation"] if d else "Director",
-                "default_din": d[0]["din"] if d else None}
-    table = {"meeting": "meetings", "resolution": "resolutions", "director_event": "director_events", "share_transaction": "share_transactions"}[rtype]
-    r = D.row(con, f"SELECT * FROM {table} WHERE id = ? AND company_id = ?", (rid if isinstance(rid, str) else "", cid))
-    if not r:
-        raise S.ValidationError({"record_id": "Choose the record this document is for."})
-    r = dict(r)
-    dirs = _directors(con, cid)
-    sig = dirs[0] if dirs else None
-    if rtype == "meeting":
-        r["agenda"] = D.rows(con, "SELECT * FROM meeting_agenda_items WHERE meeting_id = ? ORDER BY position", (rid,))
-        r["minutes"] = D.row(con, "SELECT * FROM meeting_minutes WHERE meeting_id = ? ORDER BY version DESC LIMIT 1", (rid,))
-        if r["chair_director_id"]:
-            sig = D.row(con, "SELECT * FROM company_directors WHERE id = ?", (r["chair_director_id"],)) or sig
-    elif rtype == "resolution":
-        r["meeting"] = D.row(con, "SELECT * FROM meetings WHERE id = ?", (r["meeting_id"],)) if r["meeting_id"] else None
-    elif rtype == "director_event":
-        det = D.jload(r["details_json"]) or {}
-        d = D.row(con, "SELECT * FROM company_directors WHERE id = ?", (r["director_id"],)) if r["director_id"] else None
-        r["director"] = {"name": d["full_name"] if d else det.get("full_name") or r["proposed_name"], "din": d["din"] if d else det.get("din"),
-                         "designation": r["designation"] or (d["designation"] if d else det.get("designation")) or "Director"}
-        sig = next((x for x in dirs if x["id"] != r["director_id"]), sig)
-    elif rtype == "share_transaction":
-        from .shares import _tx_rows
-        r = {**r, **_tx_rows(con, cid, "AND id = ?", (rid,))[0]}
-    r["default_signatory"] = sig["full_name"] if sig else None
-    r["default_designation"] = (sig["designation"] or "Director") if sig else "Director"
-    r["default_din"] = sig["din"] if sig else None
-    return r
-
-
-def record_choices(con, company, tid):
-    t = TEMPLATES[tid]
-    if not t["record"]:
-        return []
-    cid = company["id"]
-    flt = t.get("record_filter") or {}
-    if t["record"] == "meeting":
-        rows = D.rows(con, "SELECT * FROM meetings WHERE company_id = ? AND status != 'cancelled' ORDER BY meeting_date DESC", (cid,))
-        lab = lambda r: f"{r['title']} ({r['meeting_date']})"
-    elif t["record"] == "resolution":
-        rows = D.rows(con, "SELECT * FROM resolutions WHERE company_id = ? AND status NOT IN ('withdrawn','rejected') ORDER BY created_at DESC", (cid,))
-        lab = lambda r: f"{r['title']} ({r['status'].replace('_', ' ')})"
-    elif t["record"] == "director_event":
-        rows = D.rows(con, "SELECT e.*, COALESCE(d.full_name, e.proposed_name) AS nm FROM director_events e LEFT JOIN company_directors d ON d.id = e.director_id "
-                           "WHERE e.company_id = ? AND e.status != 'withdrawn' ORDER BY e.created_at DESC", (cid,))
-        lab = lambda r: f"{'Appointment' if r['event_type'] == 'appointment' else 'Resignation'} of {r['nm']} ({r['effective_date'] or 'date to be set'})"
-    else:
-        from .shares import _tx_rows
-        rows = [{**t_, "transaction_type": t_["type"]} for t_ in _tx_rows(con, cid) if t_["status"] not in ("withdrawn", "rejected", "reversed")]
-        lab = lambda r: f"{r['ref']} {r['type_label']} on {r['effective_date'] or r['date']}: {r['summary']}"
     out = []
-    for r in rows:
-        if all(r.get(k) in v for k, v in flt.items()):
-            item = {"id": r["id"], "name": lab(r)}
-            if t["record"] == "share_transaction":
-                item["parties"] = [{"id": p["shareholder_id"], "name": p["name"], "quantity": p["quantity"]}
-                                   for p in r["parties"] if p["role"] in ("allottee", "holder", "transferee")]
-            out.append(item)
+    for t in D.rows(con, "SELECT * FROM document_templates ORDER BY category, name"):
+        r = _tpl_row(con, t)
+        if search and search.lower() not in (r["name"] + " " + (r["description"] or "") + " " + r["id"]).lower():
+            continue
+        if cat and r["category"] != cat:
+            continue
+        if st and st not in {v["status"] for v in r["versions"]} | {r["status"]}:
+            continue
+        out.append(r)
+    return {"templates": out, "categories": [{"value": k, "label": v} for k, v in CATEGORIES], "statuses": STATUS, "formats": FORMATS,
+            "company_types": COMPANY_TYPES, "legal_reference_statuses": LEGAL_REF_STATUS}
+
+
+def history(con, tid):
+    return D.rows(con, "SELECT h.*, u.name AS user_name FROM template_approval_history h LEFT JOIN users u ON u.id = h.user_id "
+                       "WHERE h.template_id = ? ORDER BY h.at DESC, h.rowid DESC", (tid,))
+
+
+def admin_detail(con, tid):
+    t = get_template(con, tid)
+    vs = versions(con, tid)
+    return {"template": _tpl_row(con, t, vs), "versions": [_version_row(v, t) for v in vs], "history": history(con, tid)}
+
+
+def version_detail(con, db_path, vid, user=None):
+    v = get_version(con, vid)
+    t = get_template(con, v["template_id"])
+    out = _version_row(v, t)
+    out["source_text"] = v["source_text"]
+    try:
+        out["text"] = G.template_text(read_file(db_path, v["file_sha256"]))
+    except Exception:                                     # noqa: BLE001 – a damaged file is reported by validate()
+        out["text"] = None
+    cfg = out["config"]
+    out["fields"] = CTX.field_list(CTX.catalogue([r.get("slot") for r in cfg.get("records") or []], cfg.get("inputs") or []))
+    out["slots"] = CTX.SLOT_LABEL
+    out["categories"] = [{"value": k, "label": l} for k, l in CATEGORIES]
+    out["template"] = _tpl_row(con, t)
+    out["history"] = [h for h in history(con, v["template_id"]) if h["template_version_id"] == vid]
+    roles = set((user or {}).get("platform_roles", "").split())
+    mine = bool(user) and user["id"] in (v["created_by"], v["submitted_by"])
+    out["can"] = {"edit": v["status"] == "draft" and bool(roles & R.TEMPLATE_MANAGERS),
+                  "submit": v["status"] == "draft" and bool(roles & R.TEMPLATE_MANAGERS),
+                  "review": v["status"] == "under_review" and bool(roles & R.TEMPLATE_REVIEWERS) and not mine,
+                  "own_version": mine,
+                  "deprecate": v["status"] == "approved" and bool(roles & R.TEMPLATE_MANAGERS),
+                  "archive": v["status"] in ("draft", "deprecated") and bool(roles & R.TEMPLATE_MANAGERS),
+                  "new_version": bool(roles & R.TEMPLATE_MANAGERS)}
     return out
 
 
-# ---------------------------------------------------------------- fields
-def _auto(spec, c, rec):
-    a = spec.get("auto")
-    if not a:
-        return None
-    if a == "today":
-        return dt.date.today().isoformat()
-    src, key = a.split(".", 1)
-    if src == "company":
-        return c.get(key)
-    return (rec or {}).get(key)
+# ---------------------------------------------------------------- validation
+def _conds(c):
+    return [c] if isinstance(c, str) else list(c or [])
 
 
-def _cond(cond, rec):
-    if not cond:
-        return None
-    return all((rec or {}).get(k.split(".", 1)[1]) in v for k, v in cond.items())
+def _check_cond(c, cat, what, errors):
+    try:
+        cc = L.parse_cond(c)
+    except ValueError as ex:
+        errors.append(str(ex))
+        return
+    if CTX.schema_at(cat, cc["path"]) is None:
+        errors.append(f"The condition “{c}” {what} uses an unknown field.")
 
 
-def prefill(con, company, tid, record_id=None):
-    """Field list with values auto-filled from the company profile and the chosen record."""
-    if tid not in TEMPLATES:
-        raise ST.NotFound()
-    t = TEMPLATES[tid]
-    c = _company_ctx(company)
-    rec = load_record(con, company, t["record"], record_id) if (record_id or not t["record"]) else None
-    fields = []
-    for f in COMPANY_FIELDS + t["fields"]:
-        show = _cond(f.get("show_if"), rec)
-        if show is False:
-            continue
-        req = f.get("required")
-        if req == "incorporated":
-            req = c["incorporated"]
-        if f.get("required_if"):
-            req = bool(_cond(f["required_if"], rec))
-        fields.append({**{k: v for k, v in f.items() if k not in ("auto", "show_if", "required_if")}, "required": bool(req),
-                       "value": _auto(f, c, rec)})
-    return {"template": [x for x in registry(con) if x["id"] == tid][0], "fields": fields,
-            "records": record_choices(con, company, tid), "record_id": record_id}
-
-
-def _validate(con, company, tid, values, record_id):
-    pf = prefill(con, company, tid, record_id)
-    e, out = {}, {}
-    for f in pf["fields"]:
-        raw = values.get(f["key"]) if f["key"] in values else f["value"]
-        if f["type"] == "date":
-            v = S.clean_date(raw, f["key"], e)
-        elif f["type"] == "number":
-            v = S.clean_float(raw, f["key"], e, min_v=0, max_v=10 ** 14)
-        elif f["type"] == "select":
-            v = S.clean_enum(raw, f["key"], e, [o["value"] for o in f["options"]])
-        elif f["type"] == "party":
-            v = raw if raw else None
+def validate(con, db_path, v, data=None):
+    """Full template check. Returns {"ok", "errors", "warnings", "placeholders"} (plain language)."""
+    meta, cfg = D.jload(v["metadata_json"]) or {}, D.jload(v["config_json"]) or {}
+    errors, warnings = [], []
+    if not (meta.get("name") or "").strip():
+        errors.append("The template needs a name.")
+    if meta.get("category") not in CATEGORY_LABEL:
+        errors.append("Choose a category.")
+    if not (meta.get("description") or "").strip():
+        errors.append("Add a short description of what the template is for.")
+    if meta.get("document_format") not in FORMATS:
+        errors.append("Choose the output format.")
+    if not meta.get("company_types") or any(x not in COMPANY_TYPES for x in meta.get("company_types") or []):
+        errors.append("Choose the company types the template applies to.")
+    if meta.get("category") != "general" and v["legal_reference_status"] != "not_applicable" and not meta.get("legal_references"):
+        errors.append("Add the legal reference (Act section, rule and form, where relevant). Statutory templates must name their legal basis.")
+    try:
+        data = data if data is not None else read_file(db_path, v["file_sha256"])
+    except ST.NotFound:
+        return {"ok": False, "errors": errors + ["The template file is missing. Upload it again."], "warnings": [], "placeholders": {}}
+    if v["source_kind"] == "docx":
+        errors += G.inspect_docx(data)
+    try:
+        tree, problems = G.template_tree(data)
+    except Exception:                                     # noqa: BLE001
+        return {"ok": False, "errors": errors + ["The template file could not be read as a Word document."], "warnings": warnings, "placeholders": {}}
+    errors += problems
+    slots = [r.get("slot") for r in cfg.get("records") or []]
+    for s in slots:
+        if s not in CTX.SLOTS:
+            errors.append(f"Unknown record type “{s}”. Use one of: {', '.join(CTX.SLOTS)}.")
+    if len(set(slots)) != len(slots):
+        errors.append("Each record type can be asked for only once.")
+    keys = [i.get("key") for i in cfg.get("inputs") or []]
+    for i in cfg.get("inputs") or []:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", i.get("key") or ""):
+            errors.append(f"Input key “{i.get('key')}” must be lower-case letters, digits and underscores.")
+        if i.get("type") not in ("text", "textarea", "date", "number", "money", "select", "bool", "pick"):
+            errors.append(f"Input “{i.get('key')}” has an unknown type.")
+        if i.get("type") == "select" and not i.get("options"):
+            errors.append(f"Input “{i.get('key')}” needs options to choose from.")
+        if i.get("type") == "pick" and not i.get("options_from"):
+            errors.append(f"Input “{i.get('key')}” needs the list it picks from (for example transaction.recipients).")
+    if len(set(keys)) != len(keys):
+        errors.append("Input keys must be unique.")
+    cat = CTX.catalogue([s for s in slots if s in CTX.SLOTS], cfg.get("inputs") or [])
+    res = L.validate(tree, cat)
+    errors += res["problems"]
+    for root in sorted(res["roots"]):
+        if root in CTX.SLOTS and root not in slots:
+            errors.append(f"The template uses {CTX.SLOT_LABEL[root].lower()} fields ({root}.…) but does not ask the user to choose a "
+                          f"{CTX.SLOT_LABEL[root].lower()}. Add it under “Records the document needs”.")
+    req_paths = []
+    for item in cfg.get("required") or []:
+        p = item if isinstance(item, str) else item.get("path")
+        req_paths.append(p)
+        if not p or CTX.schema_at(cat, p) is None:
+            errors.append(f"Required field “{p}” is not an available field.")
+        for c in _conds(None if isinstance(item, str) else item.get("when")):
+            _check_cond(c, cat, f"of required field “{p}”", errors)
+    for p in cfg.get("optional") or []:
+        if CTX.schema_at(cat, p) is None:
+            errors.append(f"Optional field “{p}” is not an available field.")
+        if p in req_paths:
+            errors.append(f"“{p}” is listed as both required and optional.")
+    for i in cfg.get("inputs") or []:
+        for c in _conds(i.get("required_when")) + _conds(i.get("show_when")):
+            _check_cond(c, cat, f"on input “{i.get('key')}”", errors)
+        if i.get("type") == "pick" and i.get("options_from") and (CTX.schema_at(cat, i["options_from"]) or {}).get("type") != "list":
+            errors.append(f"Input “{i.get('key')}” picks from “{i['options_from']}”, which is not a list of this template's records.")
+        if not any(k.startswith(f"inputs.{i.get('key')}") for k in res["used"]):
+            warnings.append(f"Input “{i.get('label') or i.get('key')}” is asked for but not used in the document.")
+    for rule in cfg.get("rules") or []:
+        if rule.get("check") == "range_count":
+            for k in ("from", "to", "equals"):
+                if CTX.schema_at(cat, rule.get(k) or "") is None:
+                    errors.append(f"Rule “{rule.get('message', 'range check')}” refers to an unknown field “{rule.get(k)}”.")
+        elif rule.get("check"):
+            errors.append(f"Unknown rule check “{rule.get('check')}”.")
         else:
-            v = S.clean_text(raw, f["key"], e, max_len=4000 if f["type"] == "textarea" else 300, multiline=f["type"] == "textarea")
-        if f["required"] and v in (None, "") and f["key"] not in e:
-            e[f["key"]] = f"{f['label']} is required for this document."
-        out[f["key"]] = v
+            if rule.get("effect") not in RULE_EFFECTS:
+                errors.append(f"Rule effect must be one of {', '.join(sorted(RULE_EFFECTS))}.")
+            _check_cond(rule.get("if") or "", cat, "of a rule", errors)
+        if not (rule.get("message") or "").strip():
+            errors.append("Every rule needs a message that explains it to the user.")
+    for eff in cfg.get("effects") or []:
+        if eff not in EFFECTS:
+            errors.append(f"Unknown effect “{eff}”.")
+    fmt = (cfg.get("settings") or {}).get("date_format")
+    if fmt and not re.search(r"YYYY|MM|DD|Month|Mon|D", fmt):
+        errors.append(f"The date format “{fmt}” has no day, month or year.")
+    declared = set(req_paths) | set(cfg.get("optional") or [])
+    loose = [p for p in res["used"] if not p.startswith(("inputs.", "template.", "document.", "signatory.", "company.")) and p not in declared
+             and not any(p.startswith(d + ".") or p.startswith(d + "[]") for d in declared)]
+    if loose:
+        warnings.append("Fields used but not marked required or optional (treated as optional, left blank when missing): "
+                        + ", ".join(sorted(loose)[:12]) + (" …" if len(loose) > 12 else ""))
+    if not errors:
+        try:
+            ctx = CTX.sample_context(cat)
+            ctx["template"] = template_info(meta, v)
+            G.render_docx(data, ctx, cat, cfg.get("settings") or {}, banners=[PREVIEW_BANNER])
+        except G.RenderError as ex:
+            errors += ex.problems
+        except Exception as ex:                           # noqa: BLE001
+            errors.append(f"The template could not be rendered with sample data ({type(ex).__name__}).")
+    ph = {"fields": sorted(res["used"]), "conditions": sorted(set(res["ifs"])), "repeating_sections": sorted(set(res["eaches"])),
+          "records": sorted(r for r in res["roots"] if r in CTX.SLOTS)}
+    return {"ok": not errors, "errors": list(dict.fromkeys(errors)), "warnings": warnings, "placeholders": ph}
+
+
+def template_info(meta, v):
+    refs = "; ".join(r.get("reference", "") for r in meta.get("legal_references") or []) or "none"
+    return {"id": v["template_id"], "name": meta.get("name"), "version": v["version_number"], "status": STATUS[v["status"]], "references": refs}
+
+
+# ---------------------------------------------------------------- editing (managers)
+def _clean_meta(data, e, base=None):
+    base = dict(base or {})
+    fresh = not base
+    if "name" in data or fresh:
+        base["name"] = S.clean_text(data.get("name"), "name", e, max_len=150, required=True)
+    if "category" in data or fresh:
+        base["category"] = S.clean_enum(data.get("category"), "category", e, list(CATEGORY_LABEL), required=True)
+    if "description" in data or fresh:
+        base["description"] = S.clean_text(data.get("description"), "description", e, max_len=1000, multiline=True, required=True)
+    if "document_format" in data or fresh:
+        base["document_format"] = S.clean_enum(data.get("document_format") or "docx_pdf", "document_format", e, list(FORMATS), required=True)
+    if "company_types" in data or fresh:
+        ct = data.get("company_types") or list(COMPANY_TYPES)
+        if not isinstance(ct, list) or not ct or any(x not in COMPANY_TYPES for x in ct):
+            e["company_types"] = "Choose at least one company type."
+        base["company_types"] = ct if isinstance(ct, list) else []
+    if "legal_references" in data or fresh:
+        refs = data.get("legal_references") or []
+        if isinstance(refs, str):
+            refs = [{"reference": x.strip()} for x in refs.splitlines() if x.strip()]
+        if not isinstance(refs, list) or len(refs) > 30:
+            e["legal_references"] = "List one legal reference per line."
+            refs = []
+        out = []
+        for r in refs:
+            ref = r.get("reference") if isinstance(r, dict) else r
+            if isinstance(ref, str) and ref.strip():
+                out.append({"reference": ref.strip()[:300], **({"source_id": r["source_id"]} if isinstance(r, dict) and r.get("source_id") else {})})
+        base["legal_references"] = out
+    return base
+
+
+CFG_KEYS = {"records", "inputs", "required", "optional", "rules", "effects", "settings", "complex", "warning"}
+
+
+def _clean_cfg(raw, e):
+    if raw is None:
+        return None
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            e["config"] = "The configuration is not valid JSON."
+            return None
+    if not isinstance(raw, dict):
+        e["config"] = "The configuration must be an object."
+        return None
+    extra = set(raw) - CFG_KEYS
+    if extra:
+        e["config"] = f"Unknown configuration keys: {', '.join(sorted(extra))}."
+    cfg = {k: raw.get(k) for k in CFG_KEYS if k in raw}
+    for k in ("records", "inputs", "required", "optional", "rules", "effects"):
+        cfg[k] = cfg.get(k) or []
+        if not isinstance(cfg[k], list):
+            e["config"] = f"“{k}” must be a list."
+    cfg["settings"] = cfg.get("settings") if isinstance(cfg.get("settings"), dict) else {"date_format": L.DEFAULT_DATE_FORMAT}
+    if len(json.dumps(cfg)) > 100_000:
+        e["config"] = "The configuration is too large."
+    return cfg
+
+
+def _roles(user):
+    return set((user.get("platform_roles") or "").split())
+
+
+def _manager(user):
+    if not _roles(user) & R.TEMPLATE_MANAGERS:
+        raise ST.Forbidden("Only template managers can change templates.")
+
+
+def _reviewer(user):
+    if not _roles(user) & R.TEMPLATE_REVIEWERS:
+        raise ST.Forbidden("Only template reviewers can approve templates.")
+
+
+def _manager_or_reviewer(user):
+    if not _roles(user) & (R.TEMPLATE_MANAGERS | R.TEMPLATE_REVIEWERS | {"platform_support"}):
+        raise ST.Forbidden("Only template managers and reviewers can do this.")
+
+
+def _hist(con, v, user, action, frm, to, comments=None, reviewer_name=None, lrs=None):
+    con.execute("INSERT INTO template_approval_history(id, template_id, template_version_id, version_number, user_id, action, from_status, to_status, "
+                "comments, reviewer_name, legal_reference_status, at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (D.new_id(), v["template_id"], v["id"], v["version_number"], user["id"] if user else None, action, frm, to, comments, reviewer_name, lrs, D.now()))
+
+
+def _new_id_for(con, name):
+    base = "TPL-" + (re.sub(r"[^A-Z0-9]+", "-", name.upper()).strip("-")[:24].strip("-") or "DOC")
+    tid, n = base, 2
+    while D.row(con, "SELECT 1 FROM document_templates WHERE id = ?", (tid,)):
+        tid, n = f"{base[:26]}-{n}", n + 1
+    return tid
+
+
+def create(con, db_path, user, data, ip=None):
+    """New template with a first Draft version, from markup text (source_text); a Word file can be uploaded to it next."""
+    _manager(user)
+    e = {}
+    meta = _clean_meta(data, e)
+    src = S.clean_text(data.get("source_text"), "source_text", e, max_len=200_000, multiline=True) if data.get("source_text") else None
+    cfg = _clean_cfg(data.get("config"), e) if data.get("config") is not None else \
+        {"records": [], "inputs": [], "required": [], "optional": [], "rules": [], "effects": [], "settings": {"date_format": L.DEFAULT_DATE_FORMAT}}
     if e:
         raise S.ValidationError(e)
-    return out, pf
+    src = src or "# " + meta["name"].upper() + "\n[Write the template text here, or upload a Word file.]\n"
+    sha = store_file(db_path, G.compile_markup(src, title=meta["name"]))
+    tid = _new_id_for(con, meta["name"])
+    now = D.now()
+    with D.transaction(con):
+        con.execute("INSERT INTO document_templates(id, name, category, description, document_format, applicable_company_types, legal_reference_json, "
+                    "created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                    (tid, meta["name"], meta["category"], meta["description"], meta["document_format"], D.jdump(meta["company_types"]),
+                     D.jdump(meta.get("legal_references") or []), user["id"], now, now))
+        vid = D.new_id()
+        con.execute("INSERT INTO document_template_versions(id, template_id, seq, version_number, status, source_kind, source_text, file_sha256, file_name, "
+                    "config_json, metadata_json, change_summary, created_by, created_at, updated_at) VALUES (?,?,1,'1.0','draft','markup',?,?,?,?,?,?,?,?,?)",
+                    (vid, tid, src, sha, f"{tid}-1.0.docx", D.jdump(cfg), D.jdump(meta), "First version.", user["id"], now, now))
+        _hist(con, get_version(con, vid), user, "created", None, "draft")
+        D.audit(con, user["id"], None, "template.created", "template", tid, {"version": "1.0"}, ip)
+    return {"template_id": tid, "version_id": vid}
 
 
-# ---------------------------------------------------------------- content
-def _money(v):
-    if v is None:
-        return "[amount]"
-    return f"₹{v:,.2f}".rstrip("0").rstrip(".") if isinstance(v, float) and v != int(v) else f"₹{int(v):,}"
+def new_version(con, db_path, user, tid, data, ip=None):
+    """A new Draft version copied from an existing one (default: the current approved version, else the latest)."""
+    _manager(user)
+    t = get_template(con, tid)
+    if t["archived_at"]:
+        raise S.ValidationError({"template": "This template is archived."})
+    vs = versions(con, tid)
+    if any(v["status"] == "draft" for v in vs):
+        raise S.ValidationError({"template": "This template already has a draft version. Edit that draft instead."})
+    src_id = data.get("from_version_id") or t["current_version_id"] or vs[0]["id"]
+    base = next((v for v in vs if v["id"] == src_id), None)
+    if not base:
+        raise S.ValidationError({"from_version_id": "Choose a version of this template to start from."})
+    top = vs[0]
+    mj, mn = (int(x) for x in top["version_number"].split("."))
+    number = f"{mj + 1}.0" if data.get("major") else f"{mj}.{mn + 1}"
+    e = {}
+    summary = S.clean_text(data.get("change_summary"), "change_summary", e, max_len=500, multiline=True)
+    if e:
+        raise S.ValidationError(e)
+    now = D.now()
+    with D.transaction(con):
+        vid = D.new_id()
+        con.execute("INSERT INTO document_template_versions(id, template_id, seq, version_number, status, source_kind, source_text, file_sha256, file_name, "
+                    "config_json, metadata_json, change_summary, legal_reference_status, created_by, created_at, updated_at) "
+                    "VALUES (?,?,?,?,'draft',?,?,?,?,?,?,?,?,?,?,?)",
+                    (vid, tid, top["seq"] + 1, number, base["source_kind"], base["source_text"], base["file_sha256"], f"{tid}-{number}.docx",
+                     base["config_json"], base["metadata_json"], summary or f"Based on version {base['version_number']}.",
+                     "not_applicable" if base["legal_reference_status"] == "not_applicable" else "not_verified", user["id"], now, now))
+        _hist(con, get_version(con, vid), user, "version_created", None, "draft", f"Based on version {base['version_number']}.")
+        D.audit(con, user["id"], None, "template.version_created", "template", tid, {"version": number, "from": base["version_number"]}, ip)
+    return {"template_id": tid, "version_id": vid, "version": number}
 
 
-def _signature(v, extra_for=True):
-    lines = [f"For {v['company_name']}"] if extra_for else []
-    lines += [v.get("signatory_name") or "[name]", v.get("signatory_designation") or "[designation]"]
-    if v.get("signatory_din"):
-        lines.append(f"DIN: {v['signatory_din']}")
-    lines += [f"Date: {v['document_date']}"] + ([f"Place: {v['place']}"] if v.get("place") else [])
-    return ("sig", [lines])
+def update_version(con, db_path, user, vid, data, ip=None):
+    """Edit a Draft version: metadata, markup source and configuration. Locked versions cannot be edited (also enforced in the DB)."""
+    _manager(user)
+    v = get_version(con, vid)
+    if v["status"] != "draft":
+        raise S.ValidationError({"version": "Only a draft version can be edited. Create a new version to change an approved template."})
+    e = {}
+    meta = _clean_meta(data, e, D.jload(v["metadata_json"]))
+    cfg = _clean_cfg(data.get("config"), e) if "config" in data else D.jload(v["config_json"])
+    src, kind, sha = v["source_text"], v["source_kind"], v["file_sha256"]
+    if "source_text" in data:
+        src = S.clean_text(data.get("source_text"), "source_text", e, max_len=200_000, multiline=True, required=True)
+    eff = S.clean_date(data.get("effective_from"), "effective_from", e) if data.get("effective_from") else v["effective_from"]
+    summary = S.clean_text(data.get("change_summary"), "change_summary", e, max_len=500, multiline=True) if "change_summary" in data else v["change_summary"]
+    lrs = S.clean_enum(data.get("legal_reference_status"), "legal_reference_status", e, ["not_verified", "not_applicable"]) \
+        if data.get("legal_reference_status") else v["legal_reference_status"]
+    if e:
+        raise S.ValidationError(e)
+    if "source_text" in data:
+        sha, kind = store_file(db_path, G.compile_markup(src, title=meta["name"])), "markup"
+    with D.transaction(con):
+        con.execute("UPDATE document_template_versions SET metadata_json = ?, config_json = ?, source_text = ?, source_kind = ?, file_sha256 = ?, "
+                    "effective_from = ?, change_summary = ?, legal_reference_status = ?, validation_json = NULL, updated_at = ? WHERE id = ?",
+                    (D.jdump(meta), D.jdump(cfg), src if kind == "markup" else None, kind, sha, eff, summary, lrs, D.now(), vid))
+        if not D.row(con, "SELECT 1 FROM document_template_versions WHERE template_id = ? AND status != 'draft'", (v["template_id"],)):
+            _sync_template(con, v["template_id"], meta)      # never published: the library entry follows the draft
+        D.audit(con, user["id"], None, "template.version_edited", "template", v["template_id"], {"version": v["version_number"]}, ip)
+    return version_detail(con, db_path, vid, user)
 
 
-def _when(m):
-    s = m["meeting_date"]
-    if m.get("start_time"):
-        s += f" at {m['start_time']}" + (f" (to {m['end_time']})" if m.get("end_time") else "")
-    return s
+def upload_file(con, db_path, user, vid, data, file_name, ip=None):
+    """Replace a Draft version's file with an uploaded Word document (checked for macros and unsafe content)."""
+    _manager(user)
+    v = get_version(con, vid)
+    if v["status"] != "draft":
+        raise S.ValidationError({"file": "Only a draft version can receive a new file. Create a new version first."})
+    probs = G.inspect_docx(data)
+    if not probs and EV.sniff(data) != "docx":
+        probs = ["This is not a Word (.docx) document."]
+    name = EV.clean_name(file_name or "template.docx")
+    if not name.lower().endswith(".docx"):
+        probs.append("The file name must end in .docx.")
+    if probs:
+        raise S.ValidationError({"file": " ".join(probs)})
+    sha = store_file(db_path, data)
+    with D.transaction(con):
+        con.execute("UPDATE document_template_versions SET source_kind = 'docx', source_text = NULL, file_sha256 = ?, file_name = ?, validation_json = NULL, "
+                    "updated_at = ? WHERE id = ?", (sha, name, D.now(), vid))
+        _hist(con, v, user, "file_uploaded", "draft", "draft", name)
+        D.audit(con, user["id"], None, "template.file_uploaded", "template", v["template_id"], {"version": v["version_number"], "sha256": sha}, ip)
+    return version_detail(con, db_path, vid, user)
 
 
-def build(tid, v, rec, c):
-    """Returns (title, blocks, warnings) for template tid."""
-    W = []
-    if tid == "TPL-BOARD-NOTICE":
-        m = rec
-        blocks = [("title", "NOTICE OF MEETING OF THE BOARD OF DIRECTORS"),
-                  ("p", f"Notice is hereby given that a meeting of the Board of Directors of {v['company_name']} will be held on {_when(m)} "
-                        f"at {m['venue'] or '[venue]'} to transact the business set out below."),
-                  ("h", "Agenda"),
-                  ("numbered", [a["title"] for a in m["agenda"]] or ["[Add agenda items in the meeting before sending]"])]
-        if not m["agenda"]:
-            W.append("The meeting has no agenda items yet.")
-        if m["mode"] in ("video", "hybrid"):
-            blocks += [("h", "Participation through video conferencing"), ("p", v.get("vc_details") or "[joining details]"),
-                       ("p", "[Confirm the procedure for participation through video conferencing under Rule 3 of the Companies (Meetings of "
-                             "Board and its Powers) Rules, 2014 and SS-1, including any matters that may not be dealt with by video conference.]")]
-        if v.get("shorter_notice") == "yes":
-            blocks.append(("p", "This meeting is being called at shorter notice to transact urgent business. [Confirm that the conditions in "
-                                "the proviso to s.173(3) are met.]"))
-        blocks += [("space",), ("p", f"Date of notice: {v['notice_date']}"), _signature(v)]
-        return "Notice of Board meeting", blocks, W
-    if tid == "TPL-AGENDA":
-        m = rec
-        blocks = [("title", f"AGENDA – {m['title'].upper()}"), ("subtitle", f"{_when(m)} · {m['venue'] or '[venue]'}"),
-                  ("numbered", [a["title"] for a in m["agenda"]] or ["[No agenda items yet]"])]
-        notes = [a for a in m["agenda"] if a["description"]]
-        if notes:
-            blocks.append(("h", "Notes on agenda"))
-            for i, a in enumerate(m["agenda"], 1):
-                if a["description"]:
-                    blocks += [("h", f"Item {i}: {a['title']}"), ("p", a["description"])]
-        return f"Agenda – {m['title']}", blocks, W
-    if tid == "TPL-MINUTES":
-        mm = rec["minutes"]
-        if not mm:
-            raise S.ValidationError({"record_id": "Prepare the minutes in the meeting first."})
-        if mm["review_status"] not in ("approved", "signed"):
-            W.append("These minutes have not been approved yet.")
-        content = mm["content"]
-        from .meetings import DRAFT_HEADER
-        if mm["review_status"] in ("approved", "signed"):
-            content = content.replace(DRAFT_HEADER, "", 1).lstrip()
-        return f"Minutes – {rec['title']}", [("pre", content)], W
-    if tid in ("TPL-BOARD-RES", "TPL-SH-RES"):
-        r = rec
-        if not (r["content"] or "").strip():
-            raise S.ValidationError({"record_id": "Add the text of the resolution first (open the resolution and edit it)."})
-        approved = r["status"] in ("approved", "executed")
-        m = r["meeting"]
-        if tid == "TPL-BOARD-RES":
-            how = f"by circulation on {r['approval_date'] or '[date]'}" if r["resolution_type"] == "circular" else \
-                f"at its meeting held on {(m or {}).get('meeting_date') or '[date]'} at {(m or {}).get('venue') or '[venue]'}"
-            head = f"CERTIFIED TRUE COPY OF THE RESOLUTION PASSED BY THE BOARD OF DIRECTORS OF {v['company_name'].upper()} {how.upper()}"
-        else:
-            kind = "SPECIAL RESOLUTION" if r["resolution_type"] == "special" else "ORDINARY RESOLUTION"
-            mt = {"agm": "ANNUAL GENERAL MEETING", "egm": "EXTRAORDINARY GENERAL MEETING"}.get((m or {}).get("meeting_type"), "GENERAL MEETING")
-            head = f"CERTIFIED TRUE COPY OF THE {kind} PASSED BY THE MEMBERS OF {v['company_name'].upper()} AT THE {mt} HELD ON " \
-                   f"{((m or {}).get('meeting_date') or '[date]')}"
-        if not approved:
-            head = "DRAFT RESOLUTION FOR CONSIDERATION – NOT PASSED"
-            W.append("This resolution has not been approved; the document is a draft for consideration, not a certified copy.")
-        blocks = [("title", head), ("h", r["title"]), ("p", r["content"])]
-        if tid == "TPL-SH-RES" and v.get("explanatory_statement"):
-            blocks += [("h", "Explanatory statement (s.102)"), ("p", v["explanatory_statement"])]
-        if approved:
-            blocks.append(("p", "Certified to be a true copy."))
-        blocks.append(_signature(v))
-        return r["title"], blocks, W
-    if tid == "TPL-AUDITOR-APPT":
-        firm = f"{v['auditor_name']} (Firm Registration No. {v['firm_registration_number']})" + (f", {v['auditor_address']}" if v.get("auditor_address") else "")
-        if v["appointment_type"] == "first":
-            res = (f"RESOLVED THAT pursuant to section 139(6) of the Companies Act, 2013 and the rules made thereunder, {firm} be and is hereby "
-                   f"appointed as the first Statutory Auditor of the Company, to hold office until the conclusion of the first Annual General Meeting"
-                   + (f", at a remuneration of {v['remuneration']}." if v.get("remuneration") else ", at a remuneration to be fixed by the Board."))
-        else:
-            res = (f"RESOLVED THAT subject to the approval of the members at the Annual General Meeting and pursuant to section 139(1) of the "
-                   f"Companies Act, 2013 and the rules made thereunder, the Board recommends the appointment of {firm} as Statutory Auditor of the "
-                   f"Company to hold office from the conclusion of that Annual General Meeting until the conclusion of the sixth Annual General Meeting "
-                   f"thereafter" + (f", at a remuneration of {v['remuneration']}." if v.get("remuneration") else ", at a remuneration to be fixed by the members or as they may authorise."))
-        blocks = [("title", "EXTRACT OF THE RESOLUTION OF THE BOARD OF DIRECTORS"), ("subtitle", f"Meeting held on {v['meeting_date']}"),
-                  ("h", "Appointment of Statutory Auditor"), ("p", res),
-                  ("p", "RESOLVED FURTHER THAT any Director of the Company be and is hereby authorised to intimate the auditor and to file the "
-                        "necessary forms with the Registrar of Companies and to do all acts necessary to give effect to this resolution.")]
-        if v["consent_received"] == "yes":
-            blocks.insert(3, ("p", "The Board noted the written consent of the auditor and the certificate that the appointment satisfies the "
-                                   "conditions in section 141 (Rule 4 of the Companies (Audit and Auditors) Rules, 2014)."))
-        else:
-            W.append("Obtain the auditor's written consent and eligibility certificate before the appointment.")
-            blocks.insert(3, ("note", "[Obtain the auditor's written consent and eligibility certificate before passing this resolution.]"))
-        blocks.append(_signature(v))
-        return "Appointment of auditor", blocks, W
-    if tid == "TPL-DIR-APPT":
-        d = rec["director"]
-        who = f"{d['name']} (DIN: {d['din'] or '[DIN]'})"
-        if not d["din"]:
-            W.append("The director's DIN is not recorded.")
-        if v["appointment_basis"] == "additional":
-            res = (f"RESOLVED THAT pursuant to section 161(1) of the Companies Act, 2013 and the Articles of Association of the Company, {who} be "
-                   f"and is hereby appointed as an Additional Director of the Company with effect from {rec['effective_date'] or v['meeting_date']}, "
-                   f"to hold office up to the date of the next Annual General Meeting [confirm against s.161(1) and the Articles].")
-        else:
-            res = (f"RESOLVED THAT subject to the approval of the members, and pursuant to section 152 of the Companies Act, 2013, the Board "
-                   f"recommends the appointment of {who} as {d['designation']} of the Company.")
-        blocks = [("title", "EXTRACT OF THE RESOLUTION OF THE BOARD OF DIRECTORS"), ("subtitle", f"Meeting held on {v['meeting_date']}"),
-                  ("h", f"Appointment of {d['name']} as {d['designation']}"), ("p", res)]
-        for key, text, reminder in (("consent_received", "The Board noted the consent to act as director in Form DIR-2.",
-                                     "[Obtain the consent in Form DIR-2 before the appointment.]"),
-                                    ("dir8_received", "The Board noted the declaration in Form DIR-8 that the director is not disqualified.",
-                                     "[Obtain the declaration in Form DIR-8.]")):
-            if v[key] == "yes":
-                blocks.append(("p", text))
+def run_validation(con, db_path, user, vid):
+    _manager_or_reviewer(user)
+    v = get_version(con, vid)
+    res = validate(con, db_path, v)
+    if v["status"] == "draft":
+        with D.transaction(con):
+            con.execute("UPDATE document_template_versions SET validation_json = ?, placeholder_schema_json = ? WHERE id = ?",
+                        (D.jdump(res), D.jdump(res["placeholders"]), vid))
+    return res
+
+
+def preview(con, db_path, user, vid, fmt=None):
+    """Renders the version with FICTIONAL sample data. Returns blocks, or the DOCX / PDF bytes when fmt is given."""
+    _manager_or_reviewer(user)
+    v = get_version(con, vid)
+    meta, cfg = D.jload(v["metadata_json"]) or {}, D.jload(v["config_json"]) or {}
+    cat = CTX.catalogue([r.get("slot") for r in cfg.get("records") or [] if r.get("slot") in CTX.SLOTS], cfg.get("inputs") or [])
+    ctx = CTX.sample_context(cat)
+    ctx["template"] = template_info(meta, v)
+    try:
+        docx = G.render_docx(read_file(db_path, v["file_sha256"]), ctx, cat, cfg.get("settings") or {}, banners=[PREVIEW_BANNER], title=meta.get("name"))
+    except G.RenderError as ex:
+        raise S.ValidationError({"template": " ".join(ex.problems)})
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise S.ValidationError({"template": "The template could not be rendered. Run the validation to see why."})
+    if fmt == "docx":
+        return docx
+    blocks, header = G.extract_blocks(docx, [PREVIEW_BANNER])
+    if fmt == "pdf":
+        from . import pdf as PDF
+        return PDF.render_blocks(blocks, header=header, banner=PREVIEW_BANNER)
+    return {"blocks": blocks, "header": header, "banner": PREVIEW_BANNER}
+
+
+def _sync_template(con, tid, meta):
+    con.execute("UPDATE document_templates SET name = ?, category = ?, description = ?, document_format = ?, applicable_company_types = ?, "
+                "legal_reference_json = ?, updated_at = ? WHERE id = ?",
+                (meta.get("name"), meta.get("category"), meta.get("description"), meta.get("document_format") or "docx_pdf",
+                 D.jdump(meta.get("company_types") or list(COMPANY_TYPES)), D.jdump(meta.get("legal_references") or []), D.now(), tid))
+
+
+def action(con, db_path, user, vid, act, data, ip=None):
+    """submit | approve | request_changes | reject | deprecate | archive."""
+    v = get_version(con, vid)
+    e = {}
+    comments = S.clean_text(data.get("comments") or data.get("notes"), "comments", e, max_len=2000, multiline=True)
+    now = D.now()
+    if act == "submit":
+        _manager(user)
+        if v["status"] != "draft":
+            raise S.ValidationError({"version": "Only a draft can be submitted for review."})
+        res = validate(con, db_path, v)
+        with D.transaction(con):
+            if not res["ok"]:
+                con.execute("UPDATE document_template_versions SET validation_json = ? WHERE id = ?", (D.jdump(res), vid))
             else:
-                blocks.append(("note", reminder))
-                W.append(reminder.strip("[]"))
-        blocks += [("p", "RESOLVED FURTHER THAT any Director of the Company be and is hereby authorised to file the necessary forms with the "
-                         "Registrar of Companies and to make the necessary entries in the statutory registers."), _signature(v)]
-        return f"Appointment of {d['name']}", blocks, W
-    if tid == "TPL-DIR-RESIGN-ACK":
-        d = rec["director"]
-        res = (f"RESOLVED THAT the Board takes note of the resignation of {d['name']} (DIN: {d['din'] or '[DIN]'}) from the office of Director "
-               f"of the Company, tendered by letter dated {rec['submission_date'] or '[date]'}, with effect from {rec['effective_date'] or '[date]'}, "
-               f"pursuant to section 168(1) of the Companies Act, 2013.")
-        blocks = [("title", "EXTRACT OF THE RESOLUTION OF THE BOARD OF DIRECTORS"), ("subtitle", f"Meeting held on {v['meeting_date']}"),
-                  ("h", f"Resignation of {d['name']}"), ("p", res)]
-        if rec.get("reason"):
-            blocks.append(("p", f"Reason stated in the letter: {rec['reason']}"))
-        blocks += [("p", "RESOLVED FURTHER THAT any Director of the Company be and is hereby authorised to file the necessary forms with the "
-                         "Registrar of Companies and to make the necessary entries in the statutory registers."), _signature(v)]
-        return f"Resignation of {d['name']}", blocks, W
-    if tid == "TPL-SHARE-CERT":
-        t = rec
-        party = next((p for p in t["parties"] if p["shareholder_id"] == v["holder_id"] and p["role"] in ("allottee", "holder", "transferee")), None)
-        if not party:
-            raise S.ValidationError({"holder_id": "Choose a shareholder who received shares in this transaction."})
-        n = int(v["distinctive_to"]) - int(v["distinctive_from"]) + 1
-        if n != party["quantity"]:
-            raise S.ValidationError({"distinctive_to": f"The distinctive numbers cover {n:,} shares but {party['name']} received {party['quantity']:,}."})
-        if t["face_value"] is None:
-            raise S.ValidationError({"record_id": "Record the face value of this share class on the Shareholders page first."})
-        blocks = [("title", "SHARE CERTIFICATE"), ("subtitle", f"Certificate No. {v['certificate_number']} · Folio No. {v['folio_number']}"),
-                  ("table", ["Particular", "Detail"], [
-                      ["Name of shareholder", party["name"]], ["Class of shares", t["class"]], ["Number of shares", f"{party['quantity']:,}"],
-                      ["Distinctive numbers", f"{int(v['distinctive_from']):,} to {int(v['distinctive_to']):,}"],
-                      ["Face value per share", _money(t["face_value"])], ["Amount paid up per share", _money(v["paid_up_per_share"])],
-                      ["Date of " + ("allotment" if t["type"] == "allotment" else "transfer" if t["type"] == "transfer" else "entry"), t.get("effective_date") or t["date"]]]),
-                  ("p", f"This is to certify that the person named above is the registered holder of the shares described above, subject to the "
-                        f"Memorandum and Articles of Association of {v['company_name']}."),
-                  ("note", "[Given under the common seal, if any, of the company. Confirm the signatories required by Rule 5(3) of the Companies "
-                           "(Share Capital and Debentures) Rules, 2014.]"),
-                  ("sig", [[v["signatory_1"], "Director"], [v["signatory_2"], "Director / Company Secretary"]])]
-        return f"Share certificate {v['certificate_number']}", blocks, W
-    if tid == "TPL-ALLOTMENT":
-        t = rec
-        basis = {"private_placement": "sections 42 and 62(1)(c) of the Companies Act, 2013 read with Rule 14 of the Companies (Prospectus and "
-                                      "Allotment of Securities) Rules, 2014",
-                 "rights": "section 62(1)(a) of the Companies Act, 2013", "esop": "section 62(1)(b) of the Companies Act, 2013"}.get(t["issue_method"]) \
-            or v.get("legal_basis")
-        rows = [[p["name"], f"{p['quantity']:,}", t["class"], _money(t["face_value"]) if t["face_value"] else "[face value]",
-                 _money(t["issue_price"]) if t["issue_price"] is not None else "[issue price]"] for p in t["parties"]]
-        res = (f"RESOLVED THAT pursuant to {basis}, and the Articles of Association of the Company, {t['quantity']:,} {t['class']} be and are hereby "
-               f"allotted to the persons listed below" + (f" for {CONS.get(t['consideration_type'], 'consideration')}" if t["consideration_type"] else "") + ":")
-        blocks = [("title", "EXTRACT OF THE RESOLUTION OF THE BOARD OF DIRECTORS"), ("subtitle", f"Meeting held on {v['meeting_date']}"),
-                  ("h", "Allotment of shares"), ("p", res), ("table", ["Allottee", "Number of shares", "Class", "Face value", "Issue price"], rows),
-                  ("p", "RESOLVED FURTHER THAT any Director of the Company be and is hereby authorised to issue share certificates or credit the "
-                        "shares in dematerialised form as applicable, to make the necessary entries in the register of members and to file the "
-                        "return of allotment and other forms with the Registrar of Companies.")]
-        if t["status"] != "effective":
-            W.append("This allotment is not yet recorded as effective in the share register.")
-        if t["face_value"] is None:
-            W.append("The face value of this share class is not recorded.")
-        blocks.append(_signature(v))
-        return "Allotment of shares", blocks, W
-    if tid == "TPL-TRANSFER":
-        t = rec
-        frm = next(p for p in t["parties"] if p["role"] == "transferor")
-        tos = [p for p in t["parties"] if p["role"] == "transferee"]
-        res = (f"RESOLVED THAT pursuant to section 56 of the Companies Act, 2013 and the Articles of Association of the Company, the transfer of "
-               f"{t['quantity']:,} {t['class']} from {frm['name']} to {', '.join(p['name'] + ' (' + format(p['quantity'], ',') + ')' for p in tos)}, "
-               f"under the instrument of transfer in Form SH-4 dated {t['instrument_executed_on'] or '[date]'}, received by the Company on "
-               f"{t['instrument_received_on'] or '[date]'}, be and is hereby approved, and the name of the transferee be entered in the register of members.")
-        blocks = [("title", "EXTRACT OF THE RESOLUTION OF THE BOARD OF DIRECTORS"), ("subtitle", f"Meeting held on {v['meeting_date']}"),
-                  ("h", "Approval of share transfer"), ("p", res)]
-        if v["stamp_duty_paid"] != "yes":
-            blocks.append(("note", "[Confirm that the instrument of transfer is duly stamped before the transfer is registered.]"))
-            W.append("Stamping of the instrument of transfer is not confirmed.")
-        blocks += [("p", "RESOLVED FURTHER THAT any Director of the Company be and is hereby authorised to endorse the share certificates or "
-                         "effect the transfer in dematerialised form as applicable and to update the register of members."), _signature(v)]
-        return "Share transfer", blocks, W
-    raise ST.NotFound()
-
-
-CONS = {"cash": "cash", "other_than_cash": "consideration other than cash", "none": "no consideration"}
-
-
-# ---------------------------------------------------------------- generate
-def generate(con, db_path, kb, user, company, tid, data, ip=None, sample=False):
-    if tid not in TEMPLATES:
+                con.execute("UPDATE document_template_versions SET status = 'under_review', validation_json = ?, placeholder_schema_json = ?, "
+                            "submitted_by = ?, submitted_at = ?, updated_at = ? WHERE id = ? AND status = 'draft'",
+                            (D.jdump(res), D.jdump(res["placeholders"]), user["id"], now, now, vid))
+                _hist(con, v, user, "submitted", "draft", "under_review", comments)
+                D.audit(con, user["id"], None, "template.submitted", "template", v["template_id"], {"version": v["version_number"]}, ip)
+        if not res["ok"]:
+            raise S.ValidationError({"validation": "Fix the validation errors before submitting: " + " ".join(res["errors"][:5])})
+    elif act in ("approve", "request_changes", "reject"):
+        _reviewer(user)
+        if v["status"] != "under_review":
+            raise S.ValidationError({"version": "Only a version under review can be reviewed."})
+        if user["id"] in (v["created_by"], v["submitted_by"]):
+            raise ST.Forbidden("You created or submitted this version, so someone else must review it.")
+        if act == "approve":
+            name = S.clean_text(data.get("reviewer_name"), "reviewer_name", e, max_len=150)
+            lrs = S.clean_enum(data.get("legal_reference_status"), "legal_reference_status", e, ["verified", "not_applicable"])
+            eff = S.clean_date(data.get("effective_from"), "effective_from", e) or dt.date.today().isoformat()
+            if not name and "reviewer_name" not in e:
+                e["reviewer_name"] = "Record the name and qualification of the professional who reviewed this version."
+            if not lrs and "legal_reference_status" not in e:
+                e["legal_reference_status"] = "Record whether the legal references were verified."
+            meta = D.jload(v["metadata_json"]) or {}
+            if lrs == "not_applicable" and meta.get("legal_references"):
+                e["legal_reference_status"] = "This template lists legal references: confirm that they were verified."
+            if e:
+                raise S.ValidationError(e)
+            res = validate(con, db_path, v)
+            if not res["ok"]:
+                raise S.ValidationError({"validation": "This version no longer passes validation: " + " ".join(res["errors"][:5])})
+            t = get_template(con, v["template_id"])
+            with D.transaction(con):
+                old = D.row(con, "SELECT * FROM document_template_versions WHERE id = ?", (t["current_version_id"],)) if t["current_version_id"] else None
+                if old and old["status"] == "approved":
+                    con.execute("UPDATE document_template_versions SET status = 'deprecated', updated_at = ? WHERE id = ?", (now, old["id"]))
+                    _hist(con, old, user, "superseded", "approved", "deprecated", f"Replaced by version {v['version_number']}.")
+                con.execute("UPDATE document_template_versions SET status = 'approved', reviewed_by = ?, reviewer_name = ?, approved_at = ?, review_notes = ?, "
+                            "legal_reference_status = ?, effective_from = ?, updated_at = ? WHERE id = ?", (user["id"], name, now, comments, lrs, eff, now, vid))
+                con.execute("UPDATE document_templates SET current_version_id = ?, archived_at = NULL WHERE id = ?", (vid, v["template_id"]))
+                _sync_template(con, v["template_id"], meta)
+                _hist(con, v, user, "approved", "under_review", "approved", comments, name, lrs)
+                D.audit(con, user["id"], None, "template.approved", "template", v["template_id"],
+                        {"version": v["version_number"], "reviewer_name": name, "legal_reference_status": lrs}, ip)
+        else:
+            if not comments and "comments" not in e:
+                e["comments"] = "Explain what needs to change." if act == "request_changes" else "Give the reason for rejecting this version."
+            if e:
+                raise S.ValidationError(e)
+            to = "draft" if act == "request_changes" else "archived"
+            with D.transaction(con):
+                con.execute("UPDATE document_template_versions SET status = ?, reviewed_by = ?, review_notes = ?, submitted_by = NULL, updated_at = ? WHERE id = ?",
+                            (to, user["id"], comments, now, vid))
+                _hist(con, v, user, "changes_requested" if act == "request_changes" else "rejected", "under_review", to, comments)
+                D.audit(con, user["id"], None, f"template.{act}", "template", v["template_id"], {"version": v["version_number"]}, ip)
+    elif act == "deprecate":
+        _manager(user)
+        if v["status"] != "approved":
+            raise S.ValidationError({"version": "Only an approved version can be deprecated."})
+        with D.transaction(con):
+            con.execute("UPDATE document_template_versions SET status = 'deprecated', updated_at = ? WHERE id = ?", (now, vid))
+            con.execute("UPDATE document_templates SET current_version_id = NULL, updated_at = ? WHERE id = ? AND current_version_id = ?", (now, v["template_id"], vid))
+            _hist(con, v, user, "deprecated", "approved", "deprecated", comments)
+            D.audit(con, user["id"], None, "template.deprecated", "template", v["template_id"], {"version": v["version_number"]}, ip)
+    elif act == "archive":
+        _manager(user)
+        if v["status"] not in ("draft", "deprecated"):
+            raise S.ValidationError({"version": "Deprecate an approved version before archiving it."})
+        with D.transaction(con):
+            con.execute("UPDATE document_template_versions SET status = 'archived', updated_at = ? WHERE id = ?", (now, vid))
+            _hist(con, v, user, "archived", v["status"], "archived", comments)
+            if not D.row(con, "SELECT 1 FROM document_template_versions WHERE template_id = ? AND status IN ('draft','under_review','approved','deprecated')",
+                         (v["template_id"],)):
+                con.execute("UPDATE document_templates SET archived_at = ?, updated_at = ? WHERE id = ?", (now, now, v["template_id"]))
+            D.audit(con, user["id"], None, "template.archived", "template", v["template_id"], {"version": v["version_number"]}, ip)
+    else:
         raise ST.NotFound()
-    if not sample:
-        AC.require(con, user, company, "documents.manage")
-    t = TEMPLATES[tid]
-    st, _ = status_of(con, tid)
-    if st == "deprecated":
-        raise S.ValidationError({"template": "This template is no longer in use."})
-    record_id = data.get("record_id") or None
-    if t["record"] and not record_id:
-        raise S.ValidationError({"record_id": "Choose the record this document is for."})
-    values = data.get("values") if isinstance(data.get("values"), dict) else {}
-    v, pf = _validate(con, company, tid, values, record_id)
-    rec = load_record(con, company, t["record"], record_id) if t["record"] else None
-    title, blocks, warnings = build(tid, v, rec, company)
-    banner = BANNER if st != "approved" else REVIEW_BANNER
-    header = [v["company_name"] + (f" · CIN {v['cin']}" if v.get("cin") else ""), "Registered office: " + (v["registered_office"] or "")]
-    refs = "References: " + "; ".join(p["reference"] for p in t["provisions"])
-    blocks = blocks + [("space",), ("note", f"{refs}. Template {tid} v{VERSION[tid]} ({STATUS[st]}). Generated on {dt.date.today().isoformat()}; "
-                                           f"review before use. This platform does not file or serve documents.")]
-    if t["complex"]:
-        warnings.insert(0, "This document should be reviewed by a Company Secretary or lawyer before it is used.")
-    if st != "approved":
-        warnings.insert(0, "This template has not been approved by a legal reviewer yet. Use the document as a draft only.")
-    fmts = [f for f in (data.get("formats") or FORMATS) if f in FORMATS] or FORMATS
-    docx_bytes = DX.render(blocks, header_lines=header, banner=banner, title=title) if "docx" in fmts else None
-    pdf_bytes = PDF.render_blocks(blocks, header=header, banner=banner) if "pdf" in fmts else None
-    base = "".join(ch if ch.isalnum() or ch in " -" else " " for ch in title).strip().replace("  ", " ")[:80] or "Document"
-    gid = D.new_id()
-    links = [(t["record"], record_id)] if t["record"] else [("company", company["id"])]
-    uid = user["id"] if user else None
-    with D.transaction(con):
-        con.execute("INSERT INTO generated_documents(id, company_id, template_id, template_version, template_status, inputs_json, related_record_type, "
-                    "related_record_id, review_status, is_sample, created_by, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (gid, company["id"], tid, VERSION[tid], st, D.jdump({"values": v, "record_id": record_id}), t["record"], record_id, "draft",
-                     1 if sample else 0, uid, D.now()))
-        ids = {}
-        for fmt, data_ in (("docx", docx_bytes), ("pdf", pdf_bytes)):
-            if data_ is None:
-                continue
-            ids[fmt] = EV.store(con, db_path, uid, company, data_, fmt, f"{base} (draft).{fmt}", DOC_TYPE.get(tid, "other"),
-                                f"Generated from template {t['name']} v{VERSION[tid]} – {STATUS[st]}", title=f"{title} (draft)",
-                                repo_category=t["category"], source="generated", sample=sample, links=links, generated_id=gid)
-        con.execute("UPDATE generated_documents SET docx_document_id = ?, pdf_document_id = ? WHERE id = ?", (ids.get("docx"), ids.get("pdf"), gid))
-        if t.get("marks_notice_prepared") and record_id:
-            con.execute("UPDATE meetings SET notice_status = CASE WHEN notice_status = 'sent' THEN 'sent' ELSE 'prepared' END, updated_at = ? "
-                        "WHERE id = ? AND company_id = ?", (D.now(), record_id, company["id"]))
-        if not sample:
-            D.audit(con, uid, company["id"], "document.generated", "template", tid, {"version": VERSION[tid], "status": st}, ip)
-    return {"id": gid, "documents": ids, "warnings": warnings, "template_status": st, "template_status_label": STATUS[st], "title": title}
+    return version_detail(con, db_path, vid, user)
 
 
-DOC_TYPE = {"TPL-BOARD-NOTICE": "meeting_notice", "TPL-AGENDA": "agenda", "TPL-MINUTES": "board_minutes", "TPL-BOARD-RES": "board_resolution",
-            "TPL-SH-RES": "board_resolution", "TPL-AUDITOR-APPT": "auditor_appointment", "TPL-DIR-APPT": "director_appointment",
-            "TPL-DIR-RESIGN-ACK": "director_resignation", "TPL-SHARE-CERT": "share_certificate", "TPL-ALLOTMENT": "share_allotment",
-            "TPL-TRANSFER": "share_transfer"}
-
-
-def generated_list(con, company):
-    rows = D.rows(con, "SELECT g.*, u.name AS author FROM generated_documents g LEFT JOIN users u ON u.id = g.created_by WHERE g.company_id = ? "
-                       "ORDER BY g.created_at DESC LIMIT 200", (company["id"],))
-    return [{"id": r["id"], "template": TEMPLATES.get(r["template_id"], {}).get("name", r["template_id"]), "template_id": r["template_id"],
-             "version": r["template_version"], "template_status": STATUS.get(r["template_status"], r["template_status"]),
-             "review_status": r["review_status"], "review_label": DOC_REVIEW[r["review_status"]], "docx": r["docx_document_id"], "pdf": r["pdf_document_id"],
-             "author": r["author"], "created_at": r["created_at"], "sample": bool(r["is_sample"])} for r in rows]
-
-
-def mark_generated(con, user, company, gid, data, ip=None):
-    """The company records that a professional reviewed the generated document (it is their statement, not ours)."""
-    AC.require(con, user, company, "documents.manage")
-    g = D.row(con, "SELECT * FROM generated_documents WHERE id = ? AND company_id = ?", (gid if isinstance(gid, str) else "", company["id"]))
-    if not g:
-        raise ST.NotFound()
-    e = {}
-    st = S.clean_enum(data.get("review_status"), "review_status", e, list(DOC_REVIEW), required=True)
-    if e:
-        raise S.ValidationError(e)
-    with D.transaction(con):
-        con.execute("UPDATE generated_documents SET review_status = ? WHERE id = ?", (st, gid))
-        D.audit(con, user["id"], company["id"], "document.review_recorded", "generated_document", gid, {"status": st}, ip)
-    return [x for x in generated_list(con, company) if x["id"] == gid][0]
+# ---------------------------------------------------------------- the library as companies see it
+def usable_versions(con, company_type=None):
+    """Per template, the version offered for new documents: the approved current version (standard generation), otherwise
+    the latest version Under review (draft generation only, watermarked). Drafts, deprecated-only and archived templates
+    are not offered."""
+    out = []
+    for t in D.rows(con, "SELECT * FROM document_templates WHERE archived_at IS NULL ORDER BY category, name"):
+        if company_type and company_type not in (D.jload(t["applicable_company_types"]) or []):
+            continue
+        vs = versions(con, t["id"])
+        cur = next((v for v in vs if v["id"] == t["current_version_id"] and v["status"] == "approved"), None)
+        rev = next((v for v in vs if v["status"] == "under_review"), None)
+        if cur or rev:
+            out.append((t, cur or rev, "standard" if cur else "draft"))
+    return out

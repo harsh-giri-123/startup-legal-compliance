@@ -1,6 +1,7 @@
 /* Shared by the browser tests: sign in through the real OIDC flow (server ⇄ development identity provider, see
    tests/support/fake_idp.py). The standard login_hint parameter tells the development provider which email signs in;
-   emails starting with "platform-admin" get the platform_super_admin realm role. */
+   emails starting with "platform-admin" get the platform_super_admin realm role, "template-manager" and
+   "template-reviewer" the template roles. */
 async function signIn(email, name, hash = 'home'){
  try { f.contentWindow.__stale = true; } catch (e) {}
  f.src = '/api/auth/login?login_hint=' + encodeURIComponent(email) + '&return_to=' + encodeURIComponent('/index.html#' + hash);

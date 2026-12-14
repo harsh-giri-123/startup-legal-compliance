@@ -1,5 +1,7 @@
 # Phase 4 – Document templates
 
+> **Superseded.** The templates now run on the document generation engine (`docs/phase4/09_document_engine.md`). Their definitions are in `server/template_library/` and they are managed in Template administration. The table below still describes what each built-in template covers.
+
 The registry lives in `server/doc_templates.py` (`TEMPLATES`). Each entry has:
 - id, name and category;
 - company types (Private Limited, OPC);

@@ -10,7 +10,6 @@ P4.ext = [];                                     // extensions (site/captable.js
 let X = null, L = null;
 const C = {};                                    // company id -> {path: response}
 const UI = {mtab: 'overview', repo: {}};
-let ADMIN_TPL = null;
 const MAX_BYTES = 10 * 1024 * 1024;
 const EXT = ['pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png'];
 
@@ -102,7 +101,7 @@ function eventsList(evs){
 }
 function docsList(docs, link){
  const up = link ? `<button class="btn sm" data-p4="upload" data-lt="${esc(link[0])}" data-lid="${esc(link[1])}" data-dt="${esc(link[2] || '')}">${X.ic('upload')} Upload</button>` : '';
- return `<div class="sech"><h2>Documents</h2>${up}</div>` + (docs?.length ? `<ul class="list">${docs.map(d => `<li class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t"><a href="#repository" data-p4="doc" data-id="${esc(d.id)}">${esc(d.name)}</a>${d.sample ? ' ' + pill('Sample') : ''}${d.source === 'generated' ? ' ' + pill('Generated draft', 'or') : ''}</div><div class="s">${esc(d.doc_type_label)} · ${esc(dS(d.uploaded_at))}${d.version > 1 ? ` · version ${d.version}` : ''}</div></div><span class="acts">${d.previewable ? `<a class="btn sm ghost" href="${base()}/evidence/${esc(d.id)}/preview" target="_blank" rel="noopener">Preview</a> ` : ''}${docLink(d.id)}</span></li>`).join('')}</ul>` : '<p class="empty">No documents yet.</p>');
+ return `<div class="sech"><h2>Documents</h2>${up}</div>` + (docs?.length ? `<ul class="list">${docs.map(d => `<li class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t"><a href="#repository" data-p4="doc" data-id="${esc(d.id)}">${esc(d.name)}</a>${d.sample ? ' ' + pill('Sample') : ''}${d.source === 'generated' ? ' ' + pill('Generated', 'blu') : ''}</div><div class="s">${esc(d.doc_type_label)} · ${esc(dS(d.uploaded_at))}${d.version > 1 ? ` · version ${d.version}` : ''}</div></div><span class="acts">${d.previewable ? `<a class="btn sm ghost" href="${base()}/evidence/${esc(d.id)}/preview" target="_blank" rel="noopener">Preview</a> ` : ''}${docLink(d.id)}</span></li>`).join('')}</ul>` : '<p class="empty">No documents yet.</p>');
 }
 const bar = rows => `<div class="own" role="img" aria-label="Ownership: ${esc(rows.map(r => `${r.name} ${r.percentage}%`).join(', '))}">${rows.map((r, i) => `<i style="width:${Math.max(0, r.percentage)}%" class="s${i % 4}"></i>`).join('')}</div>
  <div class="ownl">${rows.map((r, i) => `<span><i class="s${i % 4}"></i>${esc(r.name)} <b>${r.percentage}%</b></span>`).join('')}</div>`;
@@ -266,7 +265,7 @@ VIEWS.resolution = () => {
  const id = X.arg(), d = get(`/resolutions/${id}`);
  if (d === undefined) return loading;
  if (!d) return '<p class="empty">Resolution not found.</p>';
- const r = d.resolution, m = can(d), tpl = ['board', 'circular'].includes(r.type) ? 'TPL-BOARD-RES' : 'TPL-SH-RES';
+ const r = d.resolution, m = can(d), tpl = !['approved', 'executed'].includes(r.status) ? 'TPL-DRAFT-RES' : ['board', 'circular'].includes(r.type) ? 'TPL-BOARD-RES' : 'TPL-SH-RES';
  return `<p class="sm"><a href="#resolutions">← Resolutions</a></p><h1>${esc(r.title)}</h1>
  <p class="lede">${esc(r.type_label)} · ${esc(r.subject_label)} · ${st(r.status, r.status_label)}${r.sample ? ' ' + pill('Sample') : ''}</p>
  ${r.subject_note ? `<p class="note">${esc(r.subject_note)}</p>` : ''}
@@ -297,64 +296,9 @@ VIEWS.repository = () => {
   ${Object.values(f).some(Boolean) ? '<button class="btn sm ghost" data-p4="repo-reset">Clear</button>' : ''}${d.can_manage ? ` <button class="btn pri" data-p4="upload">${X.ic('upload')} Upload document</button>` : ''}</div>
  <section class="card">${tbl(['Document', 'Category', 'Related to', 'Uploaded', 'By', 'Status', ''], d.documents.map(x => `<tr>${td('Document', `<a href="#repository" data-p4="doc" data-id="${esc(x.id)}"><b>${esc(x.name)}</b></a><div class="sm mute">${esc(x.doc_type_label)}</div>`)}
   ${td('Category', esc(x.category_label))}${td('Related to', x.links.map(l => esc(l.name)).join('<br>') || '<span class="mute">—</span>')}${td('Uploaded', esc(dS(x.uploaded_at)))}${td('By', esc(x.uploader || '—'))}
-  ${td('Status', [x.sample ? pill('Sample') : '', x.source === 'generated' ? pill('Generated draft', 'or') : '', x.version > 1 ? pill('v' + x.version) : '', x.verification_status === 'verified' ? pill('Verified', 'gr') : ''].join(' ') || pill('Uploaded'))}
+  ${td('Status', [x.sample ? pill('Sample') : '', x.source === 'generated' ? pill('Generated', 'blu') : '', x.version > 1 ? pill('v' + x.version) : '', x.verification_status === 'verified' ? pill('Verified', 'gr') : ''].join(' ') || pill('Uploaded'))}
   ${td('', `${x.previewable ? `<a class="btn sm ghost" href="${base()}/evidence/${esc(x.id)}/preview" target="_blank" rel="noopener">Preview</a> ` : ''}${docLink(x.id)}`)}</tr>`), Object.values(f).some(Boolean) ? 'No documents match these filters.' : 'No documents yet.')}</section>
  <p class="note">Files are private to your workspace and every download is recorded. Replacing a document keeps the earlier versions.</p>`;
-};
-
-/* ---- document generator ---- */
-VIEWS.generator = () => {
- const d = get('/templates');
- const head = `<h1>Document Generator</h1><p class="lede">Prepare common corporate documents from your company records, as Word and PDF drafts.</p>`;
- if (d === undefined) return head + loading;
- if (!d) return head;
- const cats = {};
- d.templates.forEach(t => (cats[t.category_label] ||= []).push(t));
- const any = d.templates.some(t => !t.ready);
- return head + `${any ? '<div class="banner">Templates marked "Under legal review" have not yet been approved by a qualified reviewer. Documents made from them are drafts only and carry a "DRAFT – NOT LEGALLY REVIEWED" banner. Have them checked by your Company Secretary or lawyer before use.</div>' : ''}
- ${Object.entries(cats).map(([cat, ts]) => `<section class="card sec"><div class="sech"><h2>${esc(cat)}</h2></div><ul class="list">${ts.map(t => `<li class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(t.name)} ${st(t.status, t.status_label)}${t.complex ? ' ' + pill('Professional review advised', 'or') : ''}</div>
-  <div class="s">${esc(t.provisions.map(p => p.reference).join(' · '))} · version ${t.version}</div></div><span class="acts"><a class="btn sm" href="#generate/${esc(t.id)}">Use template</a></span></li>`).join('')}</ul></section>`).join('')}
- <section class="card sec"><div class="sech"><h2>Documents you generated</h2></div>${tbl(['Document', 'Template status', 'Your review', 'Created', ''], d.generated.map(g => `<tr>${td('Document', esc(g.template) + (g.sample ? ' ' + pill('Sample') : ''))}${td('Template status', esc(g.template_status) + ` <span class="sm mute">v${g.version}</span>`)}
-  ${td('Your review', can({can_manage: true}) ? `<select data-p4="gen-review" data-id="${esc(g.id)}" aria-label="Review status">${opt(pairs(d.review_statuses), g.review_status)}</select>` : esc(g.review_label))}${td('Created', esc(dS(g.created_at)) + `<div class="sm mute">${esc(g.author || '')}</div>`)}
-  ${td('', `${g.docx ? docLink(g.docx, 'Word') : ''} ${g.pdf ? docLink(g.pdf, 'PDF') : ''}`)}</tr>`), 'Nothing generated yet.')}
-  <p class="sm mute">"Your review" is what your team records about a document (for example that your CS checked it). It is not a check by this platform.</p></section>`;
-};
-VIEWS.generate = () => {
- const tid = X.arg(), rec = UI.genRec?.[tid] || '';
- const d = get(`/templates/${tid}${qs({record_id: rec})}`);
- if (d === undefined) return loading;
- if (!d) return '<p class="empty">Template not found.</p>';
- const t = d.template, needRec = !!t.record;
- return `<p class="sm"><a href="#generator">← Document Generator</a></p><h1>${esc(t.name)}</h1>
- <p class="lede">${st(t.status, t.status_label)} · version ${t.version} · effective ${esc(dS(t.effective_date))}</p>
- ${!t.ready ? '<div class="banner">This template is under legal review. The document will be a draft marked "DRAFT – NOT LEGALLY REVIEWED".</div>' : ''}
- ${t.complex ? '<p class="note">This kind of document should be reviewed by a Company Secretary or lawyer before it is used.</p>' : ''}${t.warning ? `<p class="note">${esc(t.warning)}</p>` : ''}
- <section class="card"><div class="sech"><h2>Legal basis</h2></div><ul class="sm">${t.provisions.map(p => `<li>${esc(p.reference)} <span class="mute">(source ${esc(p.source_id)})</span></li>`).join('')}</ul>
-  <details class="sm"><summary>What this template can include</summary><ul class="mute">${t.sections.map(s => `<li>${esc(s)}</li>`).join('')}</ul></details></section>
- <section class="card sec"><form data-p4form="generate" data-id="${esc(tid)}">
-  ${needRec ? field('record_id', `Choose the ${esc({meeting: 'meeting', resolution: 'resolution', director_event: 'director change', share_transaction: 'share transaction'}[t.record])}`, `<select name="record_id" data-p4="gen-rec" data-tpl="${esc(tid)}" required><option value="">—</option>${opt(d.records.map(r => [r.id, r.name]), rec)}</select>`, d.records.length ? '' : 'Nothing suitable recorded yet.') : ''}
-  ${needRec && !rec ? '<p class="sm mute">Choose a record to fill in the details.</p>' : `<div class="fgrid">${d.fields.map(f => genField(f, d)).join('')}</div>
-  <p class="sm mute">Fields are filled in from your company profile and records. Required information is never left out silently: generation stops until it is provided.</p>
-  <div class="ferr"></div><button class="btn pri">Generate Word and PDF</button>`}</form></section>`;
-};
-function genField(f, d){
- const lab = esc(f.label) + (f.required ? ' *' : ''), req = f.required ? 'required' : '';
- if (f.type === 'textarea') return ta(f.key, lab, f.value, `rows="3" ${req}`, esc(f.help || ''));
- if (f.type === 'select') return field(f.key, lab, `<select name="${f.key}" ${req}><option value="">—</option>${opt(f.options, f.value)}</select>`, esc(f.help || ''));
- if (f.type === 'party'){ const r = d.records.find(x => x.id === d.record_id); return field(f.key, lab, `<select name="${f.key}" ${req}><option value="">—</option>${opt((r?.parties || []).map(p => [p.id, `${p.name} (${n0(p.quantity)} shares)`]), f.value)}</select>`); }
- return L.inp(f.key, lab, f.value, `type="${f.type === 'date' ? 'date' : f.type === 'number' ? 'number' : 'text'}" ${req} ${f.type === 'number' ? 'min="0" step="any"' : 'maxlength="300"'}`, esc(f.help || ''));
-}
-
-/* ---- administration: template review ---- */
-VIEWS['admin-templates'] = () => {
- if (!ADMIN_TPL){ ADMIN_TPL = 'loading'; L.api('GET', '/api/admin/templates').then(r => { ADMIN_TPL = r; }).catch(e => { ADMIN_TPL = null; X.toast(e.message, 'err'); }).finally(() => X.render()); }
- const d = ADMIN_TPL && ADMIN_TPL !== 'loading' ? ADMIN_TPL : null;
- return `<div class="banner">Administration. Record the outcome of a qualified legal review for each template version.</div><h1>Template review</h1>
- <p class="lede">Only templates approved here are shown to companies as ready. Approval must name the reviewer (for example a practising Company Secretary).</p>
- ${d ? d.templates.map(t => `<section class="card sec"><div class="sech"><h2>${esc(t.name)} <span class="sm mute">${esc(t.id)} v${t.version}</span></h2>${st(t.status, t.status_label)}</div>
-  <p class="sm">${esc(t.provisions.map(p => `${p.reference} [${p.source_id}]`).join(' · '))}</p>
-  <form data-p4form="tpl-review" data-id="${esc(t.id)}" class="fgrid" style="align-items:end">${L.sel('status', 'Status', pairs(d.statuses), t.status)}${L.inp('reviewer_name', 'Reviewer (name and qualification)', '', 'maxlength="120"')}${L.inp('notes', 'Notes', '', 'maxlength="1000"')}<div class="fld"><div class="ferr"></div><button class="btn">Record</button></div></form>
-  ${t.history.length ? `<details class="sm"><summary>Review history</summary><ul>${t.history.map(h => `<li>${esc(h.at)} – v${h.template_version} ${esc(h.review_status)} ${esc(h.reviewer_name || '')} ${esc(h.notes || '')}</li>`).join('')}</ul></details>` : ''}</section>`).join('') : loading}`;
 };
 
 /* ---- settings: governance ---- */
@@ -384,7 +328,7 @@ async function upDlg(lt, lid, dt){
 async function docDlg(id){
  const d = await L.api('GET', `${base()}/documents/${id}`), x = d.document;
  L.dlg(esc(x.name), `<p class="sm mute">${esc(x.doc_type_label)} · ${esc(x.category_label)} · version ${x.version} · ${esc(x.source_label)}${x.sample ? ' · fictional sample' : ''}</p>
-  ${x.description ? `<p>${esc(x.description)}</p>` : ''}${d.generated ? `<p class="note">Generated from template ${esc(d.generated.template_id)} v${d.generated.template_version} (${esc(d.generated.template_status.replace('_', ' '))}). Draft until reviewed.</p>` : ''}
+  ${x.description ? `<p>${esc(x.description)}</p>` : ''}${d.generated ? `<p class="note">Generated from template ${esc(d.generated.template_id)} v${d.generated.template_version} (${esc(d.generated.template_status.replace('_', ' '))}). <a href="#gendoc/${esc(d.generated.id)}">Open the generated document</a> for its review status.</p>` : ''}
   <div class="toolbar">${x.previewable ? `<a class="btn sm" href="${base()}/evidence/${esc(x.id)}/preview" target="_blank" rel="noopener">Preview</a> ` : ''}${docLink(x.id)}${d.can_manage ? ` <button class="btn sm" data-p4="doc-ver" data-id="${esc(x.id)}">Upload new version</button>` : ''}</div>
   <h3>Related records</h3>${x.links.length ? `<ul class="sm">${x.links.map(l => `<li>${esc(l.type_label)}: ${esc(l.name)}${d.can_manage && l.type !== 'task' ? ` <button class="btn sm ghost" data-p4="doc-unlink" data-id="${esc(x.id)}" data-t="${esc(l.type)}" data-r="${esc(l.id)}">Unlink</button>` : ''}</li>`).join('')}</ul>` : '<p class="sm mute">Not linked to any record.</p>'}
   ${d.can_manage ? `<form data-p4form="doc-link" data-id="${esc(x.id)}" class="fgrid" style="align-items:end"><div id="lnkopts">${loading}</div><div class="fld"><div class="ferr"></div><button class="btn sm">Link</button></div></form>` : ''}
@@ -404,8 +348,6 @@ document.addEventListener('change', e => {
   UI.repo = {...UI.repo, [k]: t.value}; if (!t.value) delete UI.repo[k];
   X.render(); return;
  }
- if (t.dataset.p4 === 'gen-rec'){ (UI.genRec ||= {})[t.dataset.tpl] = t.value; X.render(); return; }
- if (t.dataset.p4 === 'gen-review') act('gen-review', t, e);
  if (t.name === 'link_type'){ const s = t.form.link_id; for (const o of s.options) o.hidden = o.value && !o.value.startsWith(t.value + ':'); s.value = ''; }
 });
 document.addEventListener('click', e => {
@@ -470,8 +412,7 @@ async function act(a, t, e){
   else if (a === 'doc-unlink'){ await L.api('POST', `${B}/documents/${id}/unlink`, {type: t.dataset.t, id: t.dataset.r}); C[X.CUR().id] = {}; await docDlg(id); X.render(); }
   else if (a === 'repo-cat'){ UI.repo = {...UI.repo, category: t.dataset.v}; if (!t.dataset.v) delete UI.repo.category; delete UI.repo.doc_type; X.render(); }
   else if (a === 'repo-reset'){ UI.repo = {}; X.render(); }
-  else if (a === 'gen-for'){ (UI.genRec ||= {})[t.dataset.tpl] = t.dataset.rec; }
-  else if (a === 'gen-review'){ await L.api('PUT', `${B}/generated/${id}`, {review_status: t.value}); await done('Saved.'); }
+  else if (a === 'gen-for'){ P4.genPreset = {tpl: t.dataset.tpl, rec: t.dataset.rec}; }
   else if (a === 'scroll'){ e.preventDefault(); document.getElementById(t.dataset.to)?.scrollIntoView({behavior: 'smooth'}); }
  } catch (x) { X.toast(x.message, 'err'); }
 }
@@ -533,17 +474,6 @@ document.addEventListener('submit', async e => {
    close(); await done(f.dataset.replaces ? 'New version uploaded.' : 'Document uploaded.');
   }
   else if (k === 'doc-link'){ if (!d.link) throw new Error('Choose a record.'); const [type, rid] = d.link.split(':'); await L.api('POST', `${B}/documents/${id}/links`, {type, id: rid}); C[X.CUR().id] = {}; await docDlg(id); X.render(); }
-  else if (k === 'generate'){
-   const vals = {...d}; delete vals.record_id;
-   const r = await L.api('POST', `${B}/templates/${id}/generate`, {record_id: nul(d.record_id), values: vals});
-   C[X.CUR().id] = {};
-   L.dlg('Your document is ready', `${r.warnings.length ? `<div class="banner"><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></div>` : ''}
-    <p>${esc(r.title)} – template ${esc(r.template_status_label.toLowerCase())}. It is saved in your Document Repository as a draft.</p>
-    <div class="toolbar">${r.documents.docx ? docLink(r.documents.docx, 'Download Word') : ''} ${r.documents.pdf ? docLink(r.documents.pdf, 'Download PDF') : ''}</div>
-    <div class="wnav"><a class="btn ghost" href="#repository" data-close>Open repository</a><button class="btn pri" data-close>Done</button></div>`);
-   X.render();
-  }
-  else if (k === 'tpl-review'){ await L.api('PUT', `/api/admin/templates/${id}`, {status: d.status, reviewer_name: nul(d.reviewer_name), notes: nul(d.notes)}); ADMIN_TPL = null; for (const c of Object.keys(C)) C[c] = {}; X.toast('Review recorded.', 'ok'); X.render(); }
   else if (k === 'gov'){ await L.api('PUT', `${B}/governance`, d); await done('Governance settings saved.'); }
  } catch (x) { if (err) err.innerHTML = x.fields ? L.errList(x) : `<p class="err">${esc(x.message)}</p>`; else X.toast(x.message, 'err'); }
  finally { if (btn && document.body.contains(btn)) btn.disabled = false; }

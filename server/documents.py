@@ -16,7 +16,7 @@ from .tasks import EVIDENCE_LABEL
 RECORD_TYPES = {"task": "Compliance task", "director": "Director", "director_event": "Director change", "shareholder": "Shareholder",
                 "share_transaction": "Share transaction", "meeting": "Meeting", "resolution": "Resolution", "corporate_event": "Corporate event",
                 "company": "Company"}
-SOURCE_LABEL = {"upload": "Uploaded", "generated": "Generated draft", "sample": "Sample (fictional)"}
+SOURCE_LABEL = {"upload": "Uploaded", "generated": "Generated", "sample": "Sample (fictional)"}
 SORTS = {"newest": "e.uploaded_at DESC", "oldest": "e.uploaded_at ASC", "name": "COALESCE(e.title, e.file_name) COLLATE NOCASE ASC"}
 
 
@@ -142,8 +142,9 @@ def detail(con, user, company, doc_id):
     names = _record_names(con, company["id"])
     links = _links(con, company["id"], [v["id"] for v in versions], names)
     cur = next((v for v in versions if not v["superseded_at"]), versions[0])
-    gen = D.row(con, "SELECT template_id, template_version, template_status, review_status FROM generated_documents WHERE id = ?",
-                (cur["generated_id"],)) if cur["generated_id"] else None
+    gen = D.row(con, "SELECT g.id, g.template_id, COALESCE(g.template_version_label, g.template_version) AS template_version, g.template_status, "
+                     "g.review_status, g.mode, t.name AS template_name FROM generated_documents g LEFT JOIN document_templates t ON t.id = g.template_id "
+                     "WHERE g.id = ? AND g.company_id = ?", (cur["generated_id"], company["id"])) if cur["generated_id"] else None
     return {"document": _row(cur, links, names), "versions": [_row(v, links, names) for v in versions], "generated": gen,
             "can_manage": AC.can(con, user, company, "documents.manage")}
 

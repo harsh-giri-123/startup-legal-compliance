@@ -73,7 +73,7 @@ Builds on the Phase 2 directors and shareholders and feeds every change back int
 - **Directors:** appointment and resignation workflows (never deleted), DIN/KYC status ("Verified" needs a document).
 - **Shareholders:** a transaction ledger (SH-001…) and a dynamic cap table. It covers the initial or opening shareholding, allotments, transfers, manual adjustments (administrators) and reversals. Transactions move through draft → awaiting approval → approved → effective, and approval is not the same as legal effect. You can view ownership on any date, compare two dates, keep snapshots and reconcile them, and download six CSV/PDF reports labelled as not a statutory register. Percentages are always calculated by the server from the ledger, never typed in. See `docs/phase4/08_share_ledger.md`.
 - **Meetings and resolutions:** Board meetings, AGMs and EGMs; agenda, attendance, quorum from statutory rules (or "Manual review required"), decisions, resolutions, versioned **DRAFT** minutes, approval and signed copy.
-- **Document Repository and Document Generator:** search, versions and links; 11 templates producing DOCX and PDF drafts. Every template is "Under legal review" until a qualified reviewer approves it, and its output is watermarked.
+- **Document Repository and one document generation engine:** search, versions and links. All 13 templates run through one engine. Each template is a versioned Word template (`{{placeholders}}`, conditions, repeating sections) with its own data mapping, required fields and rules. Documents are produced as DOCX and PDF, with a data review before generation, a review workflow (submit, request changes, approve, reject, signed, filed) and reproduction from the recorded inputs. Template administration lets template managers write or upload versions, and separate reviewers approve them with their name recorded. Every built-in template is "Under review" until a qualified reviewer approves it, and its output is watermarked. See `docs/phase4/09_document_engine.md`.
 - **One corporate event service:** reassessment, a Phase 3 task per record, history and audit.
 
 ```bash
@@ -86,9 +86,9 @@ tests/browser/run_phase4_test.sh                     # end-to-end Phase 4 (headl
 | Schema | `db/phase4_schema.sql`, `docs/phase4/01_schema.md` |
 | API | `server/api_p4.py`, `docs/phase4/02_api.md` |
 | Corporate events | `server/corporate_events.py`, `server/governance_rules.py`, `docs/phase4/03_corporate_events.md` |
-| Templates and output | `server/doc_templates.py`, `server/docx.py`, `server/pdf.py`, `docs/phase4/04_templates.md` |
+| Document generation engine | `server/docgen.py`, `docgen_context.py`, `docgen_lang.py`, `docgen_docx.py`, `doc_templates.py`, `server/template_library/`, `db/docgen_schema.sql`, `docs/phase4/09_document_engine.md` |
 | Registers and meetings | `server/directors.py`, `server/shares.py`, `server/meetings.py`, `server/documents.py` |
-| Frontend | `site/phase4.js`, `site/captable.js` (share ledger and cap table) |
+| Frontend | `site/phase4.js`, `site/captable.js` (share ledger and cap table), `site/docgen.js` (generator and template administration) |
 | Tests and acceptance status | `tests/phase4/`, `tests/browser/phase4_test.js`, `docs/phase4/05_test_report.md` |
 | Known limitations / deployment | `docs/phase4/06_known_limitations.md`, `07_deployment_and_migration.md` |
 | Share ledger and cap table | `server/shares.py`, `server/share_reports.py`, `docs/phase4/08_share_ledger.md` |
