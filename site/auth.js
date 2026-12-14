@@ -62,14 +62,14 @@ AUTH.page = (r, inner) => `<div class="au">
   <div class="au-mark"><img src="branding/logo-white.svg" alt="${NAME}" width="254" height="36"></div>
   <div class="au-hero">
    <h1>Your Business.<span>Legally on Track.</span></h1>
-   <p>Manage company compliance, corporate governance and statutory obligations from one place. Stay organised, meet deadlines and maintain control over your company's legal responsibilities.</p>
+   <p>Manage company compliance, corporate governance and statutory obligations from one place. Stay organized, meet deadlines and maintain control over your company's legal responsibilities.</p>
    ${ART}
   </div>
   <ul class="au-feats">
-   ${[['gov', 'Corporate Governance', 'Manage directors, shareholders and board activities.'],
+   ${[['gov', 'Corporate Governance', 'Manage directors, shareholdings and board activities.'],
       ['law', 'Legal Compliance', 'Identify applicable Companies Act obligations.'],
       ['track', 'Compliance Tracking', 'Track statutory deadlines and upcoming filings.'],
-      ['docs', 'Document Management', 'Organise corporate records and generate documents.']]
+      ['docs', 'Document Management', 'Organise important corporate records and generate documents.']]
      .map(([i, h, d]) => `<li class="au-feat"><i>${svg(i)}</i><b>${h}</b><span>${d}</span></li>`).join('')}
   </ul>
   <div class="au-copy"><span>© ${new Date().getFullYear()} ${NAME}</span><span>Built for Indian private companies</span></div>
