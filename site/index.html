@@ -266,6 +266,67 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 .dgdoc h2,.dgdoc h3{font-family:inherit;color:inherit}.dgdoc table{width:100%;border-collapse:collapse;margin:8px 0}.dgdoc th,.dgdoc td{border:1px solid #bbb;padding:4px 6px;text-align:left}
 .dgc{text-align:center}.dgr{text-align:right}.dghdr{font-size:12px;color:#555;border-bottom:1px solid #ddd;padding-bottom:6px;margin-bottom:10px}
 .dgsig{display:flex;gap:40px;flex-wrap:wrap;margin-top:18px}.dgsig>div{min-width:180px}.dgpb{border:0;border-top:2px dashed #bbb;margin:18px 0}
+/* Compliance Overview (signed-in dashboard, phase3.js VIEWS.home): a denser, wider layout on the same tokens and classes */
+:root{--amb:light-dark(#a8660b,#f0b44c)}
+.wrap[data-view=home]{max-width:1560px}
+.banner.demo{background:var(--surf);border:1px solid var(--line);border-left:3px solid var(--or);border-radius:8px;padding:5px 6px 5px 12px;font-size:13px;gap:6px 12px;margin-bottom:16px;flex-wrap:nowrap}
+.banner.demo .envtag{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--or);white-space:nowrap}
+.banner.demo .envtx{flex:1;color:var(--mute)}.banner.demo .btn{min-height:30px;padding:4px 10px;font-size:13px}
+.dash{font-size:14px}
+.dash h1{font-size:28px;line-height:1.15;margin:0 0 4px}
+.dash h2{font-size:18px;line-height:1.25}
+.dash .lede{font-size:14px;margin:0 0 6px}
+.dhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px 24px;flex-wrap:wrap}
+.dctx{display:flex;flex-wrap:wrap;gap:2px 20px;font-size:13px;margin:0;max-width:none}.dctx b{font-weight:500}
+.dash .btn,.dash .btn.sm{min-height:32px;padding:5px 12px;font-size:13px;border-radius:6px}
+.dash .card{border-radius:8px;padding:16px}
+.dash .sec{margin-top:16px}.dash .sech{margin-bottom:8px;align-items:center}.dash .sech h2{margin:0}
+.dash .filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(124px,1fr));background:var(--surf);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:16px 0 0;gap:10px;align-items:end}
+.dash .filters label{flex:1 1 150px;font-size:12px;gap:3px}
+.dash .filters select{min-height:34px;padding:5px 10px;font-size:14px;border-radius:6px}
+.dash .filters .btn{min-height:34px}
+.dash .sum{margin-top:16px;gap:12px}
+.kpi{flex-direction:column;gap:2px;padding:12px 16px;border-left:3px solid var(--line);color:var(--ink)}
+.kpi:hover{background:var(--surf2)}
+.kpi .kl{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:var(--mute)}
+.kpi .kl::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mute);flex:none}
+.kpi b{font-size:28px;font-weight:600;line-height:1.2}
+.kpi .ks{font-size:12px;color:var(--mute)}
+.kpi.t-or{border-left-color:var(--or)}.kpi.t-or .kl::before{background:var(--or)}
+.kpi.t-ne{border-left-color:var(--amb)}.kpi.t-ne .kl::before{background:var(--amb)}
+.kpi.t-red{border-left-color:var(--red)}.kpi.t-red .kl::before{background:var(--red)}.kpi.t-red b{color:var(--red)}
+.kpi.t-gr{border-left-color:var(--grn)}.kpi.t-gr .kl::before{background:var(--grn)}
+.dash .progress{padding:12px 16px}
+.pgrid{display:grid;grid-template-columns:auto minmax(120px,1fr) auto auto;grid-template-areas:"h bar pct cnt";gap:6px 16px;align-items:center}
+.pgrid h2{grid-area:h;margin:0}.pgrid .bar{grid-area:bar;margin:0;height:8px}.pgrid .pct{grid-area:pct;font-size:20px;font-weight:600}.pgrid .pcnt{grid-area:cnt;margin:0;white-space:nowrap}.pcnt b{color:var(--ink);font-weight:600}
+.dash .progress details{margin-top:4px}.dash details>summary{min-height:30px;font-size:13px}
+.dash .attn{padding:0;overflow:hidden}.attn .scroll{position:relative}.attn .sech{padding:14px 16px 10px;margin:0;justify-content:flex-start}.attn .sech>a{margin-left:auto}.attn .empty{padding:4px 16px 16px}
+.obt{min-width:900px;font-size:14px}
+.obt th{background:var(--surf2);font-size:12px;padding:7px 10px;white-space:nowrap;border-top:1px solid var(--line)}
+.obt td{padding:9px 10px;vertical-align:middle}
+.obt tbody tr:last-child td{border-bottom:0}
+.obt tbody tr:hover td{background:var(--surf2)}
+.obt th:first-child,.obt td:first-child{padding-left:16px}.obt th:last-child,.obt td:last-child{padding-right:16px}
+.obt .obn{width:32%;min-width:220px}.obt .obn .tl{font-weight:500;overflow-wrap:anywhere}
+.obt small{display:block;font-size:12px;color:var(--mute);margin-top:1px}
+.obt .dd{white-space:nowrap;font-variant-numeric:tabular-nums}.obt .dd .due{font-size:14px;text-align:left}
+.dash .pill{font-size:12px;padding:2px 8px;border-radius:4px}
+.obt td.acts{display:table-cell;text-align:right;white-space:nowrap}.obt td.acts .btn+.btn{margin-left:6px}
+.dash .row{padding:9px 2px;column-gap:12px}.dash .lede{max-width:none}.dash .row .t{overflow-wrap:anywhere}.kpi.t-red.zero b{color:inherit}
+.dash .grid2 .docr .ft{grid-row:1/3;align-self:center}.dash .grid2 .docr>.sm{grid-column:2;grid-row:2;font-size:12px}.dash .grid2 .docr .acts{grid-column:3;grid-row:1/3}.dash .row .t{font-size:14px}.dash .row .s{font-size:12px}.dash .due{font-size:13px}
+.dash .empty{padding:12px 2px;font-size:14px}.dash .note{font-size:12px}.dash .wnav{margin-top:16px}
+@media(max-width:1180px){.dash .sum4{grid-template-columns:repeat(2,minmax(0,1fr))}.dash .grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1180px){.pgrid{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h pct" "bar bar" "cnt cnt"}.pgrid .pcnt{white-space:normal}}
+@media(max-width:600px){
+ .banner.demo{flex-wrap:wrap}.banner.demo .envtx{flex:1 1 100%;order:3;padding-bottom:4px}.banner.demo .btn{margin-left:auto}
+ .dash h1{font-size:26px}.dash .filters select{font-size:16px}
+ .dash .sum4{grid-template-columns:minmax(0,1fr);gap:8px}
+ .dash .sum4 .kpi{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"l v" "s v";flex-direction:row;gap:0 12px;align-items:center;padding:10px 14px}
+ .kpi .kl{grid-area:l}.kpi b{grid-area:v;font-size:26px}.kpi .ks{grid-area:s}
+ .obt{min-width:0}.obt tr{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px 16px;border-bottom:1px solid var(--line)}.obt tbody tr:last-child{border-bottom:0}
+ .obt td,.obt td:first-child,.obt td:last-child{padding:0}.obt .obn,.obt td.acts{grid-column:1/-1;width:auto}.obt .obn::before,.obt td.acts::before{display:none}
+ .obt td.acts{text-align:left}.obt tbody tr:hover td{background:transparent}
+}
 </style>
 <link rel="stylesheet" href="auth.css?v=50f79944cb">
 </head>
@@ -291,12 +352,12 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
 <script src="phase2.js?v=f0e02e7a79"></script>
-<script src="phase3.js?v=05c8b24461"></script>
+<script src="phase3.js?v=18d5bc3eb0"></script>
 <script src="phase4.js?v=bf3b639a08"></script>
 <script src="captable.js?v=fe64152ee7"></script>
 <script src="docgen.js?v=cb8e4f99fc"></script>
 <script src="auth.js?v=254e5222eb"></script>
 <script src="tenancy.js?v=511b13d2a8"></script>
-<script src="app.js?v=5e580add32"></script>
+<script src="app.js?v=93c3e642c3"></script>
 </body>
 </html>

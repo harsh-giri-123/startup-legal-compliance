@@ -36,7 +36,7 @@ const boot=()=>new Promise(r=>{f.onload=async()=>{for(let i=0;i<100&&!(f.content
  const allObs=new Set(T.KB.obligations.map(o=>o.obligation_id)); ok(T.KB.obligations.length===65,'legal database still has 65 obligations (no fake obligations)');
  ok([...S().meetings,...S().documents].every(r=>(r.obligationIds||[]).every(o=>allObs.has(o))),'all sample links point to existing obligations');
  // 2/3/8. modules display interconnected records; demo clearly identified
- await go('home'); ok(/Demo Environment – You are viewing fictional sample company data\./.test(q('main').textContent),'demo banner on dashboard');
+ await go('home'); ok(/Demo environment\s*You are viewing fictional sample company data\./i.test(q('main').textContent),'demo banner on dashboard');
  ok(!!q('#demoflag .pill'),'sidebar sample-data indicator');
  ok(q('.stat b')&&+q('.stat b').textContent>0,'dashboard shows attention items: '+q('.stat b').textContent);
  await go('people'); ok(/Aarav Menon/.test(q('main').textContent)&&/DEMO-DIN-0001/.test(q('main').textContent)&&q('.own i'),'directors, shareholders and ownership shown');
