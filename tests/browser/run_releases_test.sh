@@ -3,7 +3,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 CH=${CHROME:-$(ls ~/.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell | head -1)}
-PORT=${PORT:-8777}
+PORT=${PORT:-8778}
 TMP=$(mktemp -d)
 cp tests/browser/releases_test.html site/__releases_test.html
 cp tests/browser/releases_test.js site/__releases_test.js

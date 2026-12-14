@@ -11,6 +11,12 @@ const boot = hash => new Promise(r => { f.onload = async () => { w = f.contentWi
 const go = async h => { w.location.hash = h; await sleep(300); };
 const text = () => q('#main').innerText;
 const navLabels = () => qa('#nav a').map(a => a.textContent.replace(/\d+$/, '').trim());
+// a platform administrator without an organisation gets the organisation picker (site/orgswitch.js); #org-start is still open to them
+async function ensureOrg(name){
+ await until(() => q('form[data-tnform=create-org]') || /Choose an organisation/.test(q('#main h1')?.textContent || '') || q('#nav a'));
+ if (!q('form[data-tnform=create-org]') && /Choose an organisation/.test(q('#main h1')?.textContent || '')){ await go('org-start'); await until(() => q('form[data-tnform=create-org]')); }
+ if (q('form[data-tnform=create-org]')) await createOrganisation(name);
+}
 const toast = re => until(() => re.test(q('#toast').textContent), 10000);
 (async () => { try {
  await boot('home');
@@ -40,13 +46,13 @@ const toast = re => until(() => re.test(q('#toast').textContent), 10000);
 
  // ---- a template manager has a platform role, but not one that reaches release management
  ok(await signIn(`template-manager${stamp}@example.com`, 'Tpl Manager', 'home'), 'template manager signed in');
- if (q('form[data-tnform=create-org]')) await createOrganisation('Tpl Org');
+ await ensureOrg('Tpl Org');
  ok(!navLabels().includes('Release management'), 'template managers do not see Release management');
  await signOut();
 
  // ---- platform administrator: create, publish, correct, record deployments
  ok(await signIn(`platform-admin${stamp}@example.com`, 'Plat Admin', 'home'), 'platform administrator signed in');
- if (q('form[data-tnform=create-org]')) await createOrganisation('Admin Org');
+ await ensureOrg('Admin Org');
  ok(navLabels().includes('Release management'), 'Release management is in the Administration navigation');
  await go('admin-releases');
  ok(await until(() => /This server/.test(text()) && qa('#main table tbody tr').length >= 6), 'release list and this server\'s version');
@@ -107,7 +113,7 @@ const toast = re => until(() => re.test(q('#toast').textContent), 10000);
 
  // ---- support: reads the admin area, no write buttons
  ok(await signIn(`platform-support${stamp}@example.com`, 'Plat Support', 'home'), 'platform support signed in');
- if (q('form[data-tnform=create-org]')) await createOrganisation('Support Org');
+ await ensureOrg('Support Org');
  await go('admin-releases');
  ok(await until(() => /Release management/.test(q('#main h1')?.textContent || '') && /cannot change them|can read them/.test(text())), 'support sees release management read-only');
  ok(!q('a[href="#admin-release/new"]') && !/Continue draft/.test(text()), 'no New release for support');
