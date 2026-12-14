@@ -289,6 +289,11 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 .orgsw-e{padding:10px;color:var(--mute);font-size:14px}
 .orgsw-f{margin:6px 4px 0;padding-top:6px;border-top:1px solid var(--line)}
 @media(max-width:900px){.side{grid-row:auto}#topbar,main{grid-column:1;grid-row:auto}#topbar{position:static;padding:8px 12px}.orgsw-l{display:none}.orgsw-b{max-width:62vw}}
+/* release information (site/releases.js) */
+.reldl{display:grid;grid-template-columns:max-content 1fr;gap:8px 20px;margin:4px 0 12px;font-size:14px}
+.reldl dt{color:var(--mute)}.reldl dd{margin:0}
+.relh{font-size:15px;margin:18px 0 6px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
 </style>
 <link rel="stylesheet" href="auth.css?v=50f79944cb">
 </head>
@@ -318,6 +323,7 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 <script src="phase4.js?v=bf3b639a08"></script>
 <script src="captable.js?v=fe64152ee7"></script>
 <script src="docgen.js?v=cb8e4f99fc"></script>
+<script src="releases.js?v=dbdd8c64b4"></script>
 <script src="auth.js?v=254e5222eb"></script>
 <script src="tenancy.js?v=511b13d2a8"></script>
 <script src="orgswitch.js?v=f773e4ff45"></script>

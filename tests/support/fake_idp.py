@@ -308,9 +308,9 @@ class FakeIdP:
 
 
 def _dev_roles(email):
-    """Development sign-in only: the email prefix chooses a platform realm role (platform-admin…, template-manager…,
-    template-reviewer…); everyone else has none."""
-    for prefix, role in (("platform-admin", "platform_super_admin"), ("template-manager", "platform_template_manager"),
+    """Development sign-in only: the email prefix chooses a platform realm role (platform-admin…, platform-support…,
+    template-manager…, template-reviewer…); everyone else has none."""
+    for prefix, role in (("platform-admin", "platform_super_admin"), ("platform-support", "platform_support"), ("template-manager", "platform_template_manager"),
                          ("template-reviewer", "platform_template_reviewer")):
         if email.startswith(prefix):
             return [role]
