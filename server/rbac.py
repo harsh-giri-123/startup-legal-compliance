@@ -67,6 +67,8 @@ PERMISSIONS = [
     ("governance.comment", "Comment on governance records", "governance", True),
     ("minutes.approve", "Approve minutes", "governance", True),
     ("shares.correct", "Correct or reverse share ledger entries", "governance", True),
+    ("events.read", "View corporate events and their processing", "governance", False),
+    ("events.process", "Retry failed corporate event processing", "governance", True),
     ("documents.read", "View documents", "documents", False),
     ("documents.manage", "Upload, version and generate documents", "documents", True),
     ("documents.review", "Review and approve generated documents", "documents", True),
@@ -84,12 +86,12 @@ TENANT_LEVEL = {"tenant.read", "tenant.update", "tenant.users.read", "tenant.use
                 "tenant.roles.manage", "company.create", "company.members.manage", "audit_logs.read"}
 
 _ALL_READ = {"dashboard.read", "tenant.read", "company.read", "obligations.read", "compliance.read", "compliance.report.read",
-             "governance.read", "documents.read", "legal_rules.read"}
+             "governance.read", "events.read", "documents.read", "legal_rules.read"}
 _WORK = {"company.update", "compliance.update", "compliance.update_assigned", "compliance.assign", "compliance.note",
          "compliance.evidence.upload", "compliance.evidence.upload_assigned", "compliance.evidence.verify",
          "compliance.report.generate", "governance.manage", "governance.comment", "minutes.approve", "documents.manage"}
 _TENANT_ADMIN = {"tenant.update", "tenant.users.read", "tenant.users.invite", "tenant.users.manage", "tenant.roles.manage",
-                 "company.create", "company.delete", "company.members.manage", "shares.correct", "audit_logs.read",
+                 "company.create", "company.delete", "company.members.manage", "shares.correct", "audit_logs.read", "events.process",
                  "documents.review", "documents.template_exception"}
 
 # A platform administrator viewing an organisation they are not a member of (platform view): read only, never a

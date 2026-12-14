@@ -1,5 +1,10 @@
 # Phase 4 – Corporate event service
 
+> **Superseded by schema v7.** Corporate events now go through the central engine described in
+> [docs/events/README.md](../events/README.md). Events are still recorded in the caller's transaction. The follow-up work
+> (reassessment and tasks, documents, notifications, history) now runs per subscriber after the commit, with retries.
+> The description below is the Phase 4 design, kept for reference. The rules on tasks for individual records still apply.
+
 `server/corporate_events.py` → `process(con, kb, user, company, event_type, record_type, record_id, event_date, summary, payload, dedupe_key, documents, ip, sample)`
 
 Every module calls this one function after it changes a register. It runs inside the caller's transaction (`D.transaction` is re-entrant), so a failure at any step rolls back the record change too.

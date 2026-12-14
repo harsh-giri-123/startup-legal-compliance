@@ -96,8 +96,9 @@ const ta = (name, label, val = '', attrs = '', help = '') => field(name, label, 
 const btns = (label = 'Save', extra = '') => `<div class="ferr"></div><div class="wnav"><button type="button" class="btn ghost" data-close>Cancel</button><span>${extra}<button class="btn pri">${esc(label)}</button></span></div>`;
 const docLink = (id, label = 'Download') => `<a class="btn sm" href="${base()}/evidence/${esc(id)}/download">${esc(label)}</a>`;
 const EV_NOTE = '<p class="sm mute">Recorded by your team. This platform does not file anything with the MCA and does not confirm filings.</p>';
+const EV_TONE = {pending_confirmation: 'blu', processing: 'or', published: 'or', partially_processed: 'or', failed: 'red', cancelled: '', reversed: 'or'};
 function eventsList(evs){
- return evs?.length ? `<ul class="list">${evs.map(e => `<li class="row" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="dot ${e.sample ? 'later' : 'done'}"></span><div><div class="t">${esc(e.label)}${e.sample ? ' ' + pill('Sample') : ''}</div><div class="s">${esc(e.summary)}</div></div><span class="sm mute">${esc(dS(e.date))}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing recorded yet.</p>';
+ return evs?.length ? `<ul class="list">${evs.map(e => `<li class="row" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="dot ${e.sample ? 'later' : 'done'}"></span><div><div class="t">${e.ref ? `<a href="#event/${esc(e.id)}">${esc(e.label)}</a>` : esc(e.label)}${e.status && e.status !== 'processed' ? ' ' + pill(e.status_label, EV_TONE[e.status] ?? '') : ''}${e.sample ? ' ' + pill('Sample') : ''}</div><div class="s">${esc(e.summary)}</div></div><span class="sm mute">${esc(dS(e.date))}</span></li>`).join('')}</ul>` : '<p class="empty">Nothing recorded yet.</p>';
 }
 function docsList(docs, link){
  const up = link ? `<button class="btn sm" data-p4="upload" data-lt="${esc(link[0])}" data-lid="${esc(link[1])}" data-dt="${esc(link[2] || '')}">${X.ic('upload')} Upload</button>` : '';

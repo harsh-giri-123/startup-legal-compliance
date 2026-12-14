@@ -88,20 +88,41 @@ def run_jobs(db_path, kb, today=None, channel=None, force_sync=False):
             con.close()
 
 
+def run_events(db_path, kb, limit=100):
+    """Corporate events outbox pass: subscribers not run inline (crash), retries that are due, expired claims.
+    Safe to run from several processes: each processing row is claimed atomically."""
+    from . import event_processor as P
+    con = D.connect(db_path)
+    try:
+        return P.run_due(con, kb, limit)
+    finally:
+        con.close()
+
+
 class Worker(threading.Thread):
-    def __init__(self, db_path, kb, interval_seconds=900):
+    """Compliance jobs every interval_seconds (default 15 min); the corporate events outbox every events_interval (1 min)."""
+    def __init__(self, db_path, kb, interval_seconds=900, events_interval=60):
         super().__init__(daemon=True, name="compliance-worker")
         self.db_path, self.kb, self.interval = db_path, kb, interval_seconds
+        self.events_interval = max(5, min(events_interval, interval_seconds))
         self.stop_event = threading.Event()
 
     def run(self):
         self.stop_event.wait(5)   # let the server start first
+        last_jobs = None
         while not self.stop_event.is_set():
+            now = dt.datetime.now().timestamp()
+            if last_jobs is None or now - last_jobs >= self.interval:
+                last_jobs = now
+                try:
+                    run_jobs(self.db_path, self.kb)
+                except Exception:   # noqa: BLE001
+                    traceback.print_exc()
             try:
-                run_jobs(self.db_path, self.kb)
+                run_events(self.db_path, self.kb)
             except Exception:   # noqa: BLE001
                 traceback.print_exc()
-            self.stop_event.wait(self.interval)
+            self.stop_event.wait(self.events_interval)
 
     def stop(self):
         self.stop_event.set()

@@ -240,6 +240,8 @@ def create(con, kb, user, company, data, ip=None, sample=False):
                     raise S.ValidationError({f"agenda[{i}].{k}": v for k, v in ae.items()})
                 _insert_item(con, mid, t, desc)
         T.history(con, cid, None, user["id"] if user else None, "meeting.scheduled", None, f["meeting_date"], f"{f['title']} scheduled", {"meeting": mid})
+        CE.process(con, kb, user, company, "meeting_scheduled", "meeting", mid, f["meeting_date"],
+                   f"{f['title']} scheduled for {f['meeting_date']}", payload={"type": f["meeting_type"]}, ip=ip, sample=sample)
         if not sample:
             D.audit(con, user["id"], cid, "meeting.created", "meeting", mid, {"type": f["meeting_type"]}, ip)
     return mid
@@ -413,6 +415,13 @@ def set_status(con, kb, user, company, mid, action, data, ip=None, sample=False)
                 raise S.ValidationError({"status": "Only a scheduled meeting can be cancelled."})
             con.execute("UPDATE meetings SET status = 'cancelled', updated_at = ? WHERE id = ?", (D.now(), mid))
             T.history(con, company["id"], None, user["id"], "meeting.cancelled", "scheduled", "cancelled", f"{m['title']} cancelled", {"meeting": mid})
+            why = S.clean_text(data.get("reason"), "reason", {}, max_len=300)
+            sched = CE.event_for(con, company["id"], "meeting", mid, "meeting_scheduled", CE.ACTIVE)
+            CE.process(con, kb, user, company, "meeting_cancelled", "meeting", mid, _today().isoformat(),
+                       f"{m['title']} ({m['meeting_date']}) cancelled" + (f": {why}" if why else ""), ip=ip, sample=bool(m["is_sample"]),
+                       links=[("corporate_event", sched["id"], "cancels", CE.ref_of(sched["ref_no"]))] if sched else ())
+            if sched:
+                CE.cancel_for_record(con, user, company, "meeting", mid, "Meeting cancelled in the Meetings module", "meeting_scheduled", ip)
         elif action == "notice_prepared":
             con.execute("UPDATE meetings SET notice_status = CASE WHEN notice_status = 'sent' THEN 'sent' ELSE 'prepared' END, updated_at = ? WHERE id = ?",
                         (D.now(), mid))
@@ -651,6 +660,9 @@ RES_FLOW = {"submit": ({"draft"}, "awaiting_approval"), "approve": ({"draft", "a
             "execute": ({"approved"}, "executed")}
 
 
+RES_EVENT = {"submit": "resolution_proposed", "reject": "resolution_rejected", "withdraw": "resolution_withdrawn", "execute": "resolution_executed"}
+
+
 def resolution_action(con, kb, user, company, rid, action, data, ip=None, sample=False):
     AC.require(con, user, company, "governance.manage")
     r = _resolution(con, company, rid)
@@ -682,6 +694,8 @@ def resolution_action(con, kb, user, company, rid, action, data, ip=None, sample
         else:
             con.execute("UPDATE resolutions SET status = ?, updated_at = ? WHERE id = ?", (new, D.now(), rid))
             T.history(con, company["id"], None, uid, f"resolution.{action}", r["status"], new, f"{r['title']}: {RES_STATUS[new]}", {"resolution": rid})
+            CE.process(con, kb, user, company, RES_EVENT[action], "resolution", rid, _today().isoformat(), f"{r['title']}: {RES_STATUS[new].lower()}",
+                       payload={"type": r["resolution_type"], "from": r["status"]}, ip=ip, sample=sample or bool(r["is_sample"]))
         if not sample:
             D.audit(con, uid, company["id"], f"resolution.{action}", "resolution", rid, None, ip)
     return resolution_detail(con, kb, user, company, rid)

@@ -31,7 +31,7 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  await go('home');
  const labels = qa('#nav a').map(a => a.textContent.replace(/\d+$/, '').trim());
  // Phase 4 (Part 10) extended the Phase 3 navigation; the compliance pages keep their names
- ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
+ ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Corporate Events', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
  ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
 
  // ---- dashboard (Part 4)

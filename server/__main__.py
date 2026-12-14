@@ -18,7 +18,7 @@ DEFAULT_DB = os.environ.get("LOT_DB", os.path.join(os.path.dirname(os.path.dirna
 
 def main(argv=None):
     p = argparse.ArgumentParser(prog="python3 -m server")
-    p.add_argument("command", nargs="?", default="serve", choices=["serve", "make-admin", "link-user", "migrate", "run-jobs", "backup", "restore"])
+    p.add_argument("command", nargs="?", default="serve", choices=["serve", "make-admin", "link-user", "migrate", "run-jobs", "run-events", "backup", "restore"])
     p.add_argument("email", nargs="?")
     p.add_argument("subject", nargs="?")
     p.add_argument("--db", default=DEFAULT_DB)
@@ -75,6 +75,12 @@ def main(argv=None):
         from .worker import run_jobs
         D.migrate(a.db, get_kb())
         print(json.dumps(run_jobs(a.db, get_kb())))
+        return 0
+    if a.command == "run-events":
+        import json
+        from .worker import run_events
+        D.migrate(a.db, get_kb())
+        print(json.dumps(run_events(a.db, get_kb())))
         return 0
     from .api import make_server
     srv = make_server(a.db, a.host, a.port, a.secure_cookies, worker=not a.no_worker, worker_interval=max(60, a.job_interval))

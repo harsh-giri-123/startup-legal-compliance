@@ -405,6 +405,12 @@ def generate(con, db_path, user, company, tid, body, ip=None, sample=False, _reg
             con.execute("UPDATE generated_documents SET superseded_at = ?, updated_at = ? WHERE id = ?", (now, now, old["id"]))
         _review_row(con, company, gid, uid, "regenerated" if old else "generated", None, "generated",
                     (f"Version {vno}. " if old else "") + (f"Exceptional use: {reason}" if reason else MODE[mode]))
+        from . import corporate_events as CE   # the document appears on the events about the records it was made from
+        for slot, rid in a["records"].items():
+            rt = SLOT_RECORD_TYPE.get(slot)
+            for ev in D.rows(con, "SELECT * FROM corporate_events WHERE company_id = ? AND related_record_type = ? AND related_record_id = ?",
+                             (company["id"], rt, rid)) if rt and rid else []:
+                CE.link(con, ev, "generated_document", gid, "generated_document", title, subscriber="documents")
         for eff in a["cfg"].get("effects") or []:
             if eff == "meeting.notice_prepared" and a["records"].get("meeting"):
                 con.execute("UPDATE meetings SET notice_status = CASE WHEN notice_status = 'sent' THEN 'sent' ELSE 'prepared' END, updated_at = ? "

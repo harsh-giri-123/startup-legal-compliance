@@ -33,7 +33,7 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
  // ---- navigation (Part 10)
  await go('home');
  const labels = qa('#nav a').map(a => a.textContent.replace(/\d+$/, '').trim());
- ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation: ' + labels.join(', '));
+ ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Corporate Events', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation: ' + labels.join(', '));
  ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
  await go('people'); ok(await until(() => w.location.hash === '#directors'), 'old "Directors & shareholders" link opens Directors');
  await go('my-documents'); ok(await until(() => w.location.hash === '#repository'), 'old "My Documents" link opens the repository');

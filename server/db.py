@@ -16,7 +16,8 @@ SCHEMA_P4 = os.path.join(ROOT, "db", "phase4_schema.sql")
 SCHEMA_TENANCY = os.path.join(ROOT, "db", "tenancy_schema.sql")
 SCHEMA_DOCGEN = os.path.join(ROOT, "db", "docgen_schema.sql")
 SCHEMA_RELEASES = os.path.join(ROOT, "db", "release_schema.sql")
-SCHEMA_VERSION = 7   # 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
+SCHEMA_EVENTS = os.path.join(ROOT, "db", "events_schema.sql")
+SCHEMA_VERSION = 8   # 8 = corporate events engine (event lifecycle, per-subscriber processing outbox, history, relationships); 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
                      # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
@@ -223,6 +224,94 @@ def _upgrade_docgen(con):
     con.executescript(ddl)
 
 
+# ---------------------------------------------------------------- schema v8: corporate events engine
+def _table_ddl(path, table, new_name):
+    with open(path, encoding="utf-8") as f:
+        sql = f.read()
+    i = sql.index(f"CREATE TABLE IF NOT EXISTS {table} (")
+    return sql[i:sql.index("\n);", i) + 3].replace(f"CREATE TABLE IF NOT EXISTS {table} (", f"CREATE TABLE {new_name} (")
+
+
+def _upgrade_events(con):
+    """v8: rebuild corporate_events into the lifecycle layout (every row kept: numbered EV-00001... per company in creation
+    order, status processed/reversed, category and source module from the registry), add the 'corporate_event'
+    notification type and preference, create the engine's tables. Each step runs once."""
+    from . import event_registry as ER
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(corporate_events)")}
+    migrated = []
+    if cols and "ref_no" not in cols:
+        con.execute("PRAGMA foreign_keys = OFF")
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(_table_ddl(SCHEMA_P4, "corporate_events", "corporate_events_v7"))
+            seq = {}
+            old = rows(con, "SELECT * FROM corporate_events ORDER BY company_id, created_at, id")
+            for e in old:
+                d = ER.get(e["event_type"]) or {"category": "company", "source_module": "company", "legal": False, "priority": "medium"}
+                seq[e["company_id"]] = seq.get(e["company_id"], 0) + 1
+                status = "reversed" if e.get("event_status") == "reversed" else "processed"
+                con.execute("INSERT INTO corporate_events_v7 (id, company_id, ref_no, event_type, event_category, source_module, event_date, "
+                            "effective_date, status, legal_effectiveness_status, priority, related_record_type, related_record_id, summary, "
+                            "payload_json, outcome_json, dedupe_key, is_sample, created_by, confirmed_by, confirmed_at, published_at, "
+                            "processed_at, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (e["id"], e["company_id"], seq[e["company_id"]], e["event_type"], d["category"], d["source_module"],
+                             e["event_date"], e["event_date"] if d["legal"] else None, status,
+                             "effective" if d["legal"] else "not_applicable", d["priority"], e["related_record_type"],
+                             e["related_record_id"], e["summary"], e["payload_json"], e["outcome_json"], e["dedupe_key"], e["is_sample"],
+                             e["created_by"], e["created_by"], e["created_at"], e["created_at"], e["created_at"], e["created_at"],
+                             e["created_at"]))
+                migrated.append((e["id"], e["company_id"], status))
+            n_new = con.execute("SELECT COUNT(*) FROM corporate_events_v7").fetchone()[0]
+            if n_new != len(old):
+                raise RuntimeError(f"corporate events upgrade copied {n_new} of {len(old)} rows")
+            con.execute("DROP TABLE corporate_events")
+            con.execute("ALTER TABLE corporate_events_v7 RENAME TO corporate_events")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_corpevents ON corporate_events(company_id, event_date)")
+            bad = con.execute("PRAGMA foreign_key_check('corporate_events')").fetchall()
+            if bad:
+                raise RuntimeError(f"foreign key check failed after the corporate events upgrade: {len(bad)} rows")
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+        finally:
+            con.execute("PRAGMA foreign_keys = ON")
+    ddl = con.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'notifications'").fetchone()
+    if ddl and "'corporate_event'" not in ddl[0]:
+        con.execute("PRAGMA foreign_keys = OFF")
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            con.execute(_table_ddl(SCHEMA_P3, "notifications", "notifications_v7"))
+            names = ", ".join(r["name"] for r in con.execute("PRAGMA table_info(notifications)"))
+            con.execute(f"INSERT INTO notifications_v7 ({names}) SELECT {names} FROM notifications")
+            con.execute("DROP TABLE notifications")
+            con.execute("ALTER TABLE notifications_v7 RENAME TO notifications")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_notif_user ON notifications(user_id, read_at, created_at)")
+            bad = [r for t in ("notifications", "notification_deliveries") for r in con.execute(f"PRAGMA foreign_key_check('{t}')")]
+            if bad:
+                raise RuntimeError(f"foreign key check failed after the notifications upgrade: {len(bad)} rows")
+            con.execute("COMMIT")
+        except BaseException:
+            if con.in_transaction:
+                con.execute("ROLLBACK")
+            raise
+        finally:
+            con.execute("PRAGMA foreign_keys = ON")
+    with open(SCHEMA_EVENTS, encoding="utf-8") as f:
+        con.executescript(f.read())
+    with transaction(con):
+        have = {r["name"] for r in con.execute("PRAGMA table_info(notification_preferences)")}
+        if "corporate_events" not in have:
+            con.execute("ALTER TABLE notification_preferences ADD COLUMN corporate_events INTEGER NOT NULL DEFAULT 1")
+        ts = now()
+        for eid, cid, status in migrated:
+            con.execute("INSERT INTO corporate_event_history(id, event_id, company_id, action, previous_status, new_status, comments, "
+                        "created_at) VALUES (?,?,?,?,?,?,?,?)",
+                        (new_id(), eid, cid, "migrated", None, status,
+                         "Recorded before the corporate events engine (schema v8); processed at the time.", ts))
+
+
 def _tenancy_ddl(sql, table):
     i = sql.index(f"CREATE TABLE IF NOT EXISTS {table} (")
     return sql[i:sql.index("\n);", i) + 3].replace(f"CREATE TABLE IF NOT EXISTS {table} (", f"CREATE TABLE {table}_v5 (")
@@ -331,21 +420,47 @@ def connect(path: str) -> sqlite3.Connection:
     return con
 
 
+_AFTER_COMMIT = {}   # id(connection) -> callables to run once the outermost transaction() block has committed
+
+
+def after_commit(con: sqlite3.Connection, fn) -> None:
+    """Run fn() after the current transaction commits (immediately when there is none). Discarded on rollback.
+    Used by the corporate events outbox: an event and its processing rows commit together; subscribers run afterwards."""
+    if not con.in_transaction:
+        fn()
+        return
+    _AFTER_COMMIT.setdefault(id(con), []).append(fn)
+
+
+def _run_after_commit(con):
+    import logging
+    for fn in _AFTER_COMMIT.pop(id(con), []):   # taken out first: a hook may open (and commit) transactions of its own
+        try:
+            fn()
+        except Exception:   # the committed work stands; the outbox row records the failure and is retried
+            logging.getLogger("legalops").exception("after-commit hook failed")
+
+
 @contextlib.contextmanager
 def transaction(con: sqlite3.Connection):
     """BEGIN IMMEDIATE … COMMIT; any exception rolls back everything written inside the block.
-    Re-entrant: a block opened inside another transaction joins it (the outer block commits or rolls back)."""
+    Re-entrant: a block opened inside another transaction joins it (the outer block commits or rolls back).
+    after_commit() hooks registered inside run after the outermost COMMIT and are dropped on ROLLBACK."""
     if con.in_transaction:
         yield con
         return
+    _AFTER_COMMIT.pop(id(con), None)
     con.execute("BEGIN IMMEDIATE")
     try:
         yield con
     except BaseException:
-        con.execute("ROLLBACK")
+        if con.in_transaction:
+            con.execute("ROLLBACK")
+        _AFTER_COMMIT.pop(id(con), None)
         raise
     else:
         con.execute("COMMIT")
+        _run_after_commit(con)
 
 
 def migrate(path: str, kb) -> None:
@@ -382,6 +497,7 @@ def migrate(path: str, kb) -> None:
         _upgrade_docgen(con)
         with open(SCHEMA_RELEASES, encoding="utf-8") as f:     # v7: new tables only; nothing existing is touched
             con.executescript(f.read())
+        _upgrade_events(con)
         with transaction(con):
             for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS)):
                 have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
@@ -393,6 +509,8 @@ def migrate(path: str, kb) -> None:
                             (make_slug(o["name"], o["id"]), o["created_at"], o["id"]))
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_organisations_slug ON organisations(slug)")
             _seed_rbac(con)
+            from . import event_registry as ER
+            ER.seed(con)
             from . import doc_templates as TPL
             TPL.seed_builtin(con, path)
             from . import releases as REL

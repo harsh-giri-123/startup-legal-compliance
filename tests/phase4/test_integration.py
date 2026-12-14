@@ -145,8 +145,8 @@ class Integration(GovCase):
                 CE.process(self.con, KB, self.user, self.c, "shares_allotted", "share_transaction", tx["id"], days(-5), "again")
 
     def test_failed_action_rolls_back_everything(self):
+        sid = self.holder("Seed Fund")                                       # (records its own "shareholder added" event)
         n = D.row(self.con, "SELECT COUNT(*) n FROM corporate_events WHERE company_id = ?", (self.cid,))["n"]
-        sid = self.holder("Seed Fund")
         with self.assertRaises(Exception):
             self.transfer(sid, self.asha, 10)                                # holder has no shares
         self.assertEqual(D.row(self.con, "SELECT COUNT(*) n FROM corporate_events WHERE company_id = ?", (self.cid,))["n"], n)

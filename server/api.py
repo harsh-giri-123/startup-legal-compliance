@@ -924,5 +924,6 @@ def make_server(db_path, host="127.0.0.1", port=4180, secure_cookies=False, work
 
 from . import api_p3  # noqa: E402,F401  (registers the Phase 3 routes)
 from . import api_p4  # noqa: E402,F401  (registers the Phase 4 routes)
+from . import api_events  # noqa: E402,F401  (corporate events engine)
 from . import api_tenants  # noqa: E402,F401  (organisations, users, invitations, company access, roles, audit)
 from . import api_releases  # noqa: E402,F401  (version information, release management, deployment registry)
