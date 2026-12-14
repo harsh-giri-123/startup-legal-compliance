@@ -8,4 +8,4 @@ git checkout -- data/legal_obligation_master.xlsx docs/07_validation_report.md 2
 echo "== Phase 2 tests";        (cd tests/phase2 && python3 -W ignore -m unittest test_rules test_scenarios test_coverage test_api -v 2>&1 | tail -n 4)
 echo "== Phase 3 tests";        (cd tests/phase3 && python3 -W ignore -m unittest test_tasks test_notifications test_api3 -v 2>&1 | tail -n 4)
 echo "== Phase 4 tests";        (cd tests/phase4 && python3 -W ignore -m unittest test_governance test_documents_api test_integration test_cap_table test_doc_engine -v 2>&1 | tail -n 4)
-echo "== Tenancy + Keycloak tests"; (cd tests/tenancy && python3 -W ignore -m unittest test_oidc test_auth_api test_isolation test_migration test_backup -v 2>&1 | tail -n 4)
+echo "== Tenancy + Keycloak tests"; (cd tests/tenancy && python3 -W ignore -m unittest test_oidc test_auth_api test_isolation test_migration test_backup test_http_framing -v 2>&1 | tail -n 4)
