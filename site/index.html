@@ -6,6 +6,13 @@
 <meta name="color-scheme" content="light dark">
 <script>try{const t=localStorage.getItem('lot.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Legally on Track</title>
+<link rel="icon" href="favicon/favicon.ico" sizes="32x32">
+<link rel="icon" href="favicon/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon/favicon-16x16.png" type="image/png" sizes="16x16">
+<link rel="icon" href="favicon/favicon-32x32.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="favicon/apple-touch-icon.png">
+<link rel="manifest" href="favicon/site.webmanifest">
+<meta name="theme-color" content="#063D34">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -29,9 +36,12 @@ button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--or);outline-offset:2px}
 .app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
 .side{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:thin;border-right:1px solid var(--line);background:var(--surf);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
-.brand{display:flex;gap:10px;align-items:center;font-weight:600;font-size:16px;padding:0 6px}
-.brand i{width:28px;height:28px;border-radius:8px;background:var(--ink);display:grid;place-items:center}
-.brand i svg{stroke:var(--surf)}
+.brand{display:flex;align-items:center;padding:2px 6px}
+/* Logo: site/branding (src/brand/build_brand.py). Colour version in light theme, reverse version in dark theme;
+   the compact lockup in the phone top bar. */
+.brand picture{display:block}.brand img{display:block;height:28px;width:auto}.brand .lgd{display:none}
+:root[data-theme=dark] .brand .lgl{display:none}:root[data-theme=dark] .brand .lgd{display:block}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .brand .lgl{display:none}:root:not([data-theme=light]) .brand .lgd{display:block}}
 .co{display:grid;gap:6px;padding:0 6px}
 .co label{font-size:13px;color:var(--mute)}
 select,input[type=text],input[type=search],input[type=date],input[type=number]{background:var(--surf);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px;font-size:16px;width:100%}
@@ -159,7 +169,7 @@ legend{font-size:13px;color:var(--mute);padding:0 4px}
 @media(max-width:900px){
  .app{grid-template-columns:minmax(0,1fr)}
  .side{position:sticky;height:auto;z-index:5;padding:10px 12px;gap:8px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center}
- .brand{flex:1 1 auto}.co{flex:0 1 220px;padding:0}.co label{display:none}
+ .brand{flex:1 1 auto;padding:0}.brand img{height:34px}.co{flex:0 1 220px;padding:0}.co label{display:none}
  nav{flex:1 1 100%;display:flex;overflow-x:auto;gap:2px;padding-bottom:2px;scrollbar-width:none}
  nav h4{display:none}nav a{flex:none;white-space:nowrap}
  .adm{flex:1 1 100%;margin:0;padding:6px 0 0;border-top:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.adm p{display:none}.thm{margin:0;order:2}#thml{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
@@ -257,12 +267,15 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 .dgc{text-align:center}.dgr{text-align:right}.dghdr{font-size:12px;color:#555;border-bottom:1px solid #ddd;padding-bottom:6px;margin-bottom:10px}
 .dgsig{display:flex;gap:40px;flex-wrap:wrap;margin-top:18px}.dgsig>div{min-width:180px}.dgpb{border:0;border-top:2px dashed #bbb;margin:18px 0}
 </style>
-<link rel="stylesheet" href="auth.css?v=a3875dfe39">
+<link rel="stylesheet" href="auth.css?v=13bed5de46">
 </head>
 <body data-shell="boot">
 <div class="app">
  <aside class="side">
-  <div class="brand"><i><svg class="i" viewBox="0 0 24 24"><path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/></svg></i>Legally on Track</div>
+  <div class="brand">
+   <picture class="lgl"><source media="(max-width:900px)" srcset="branding/logo-compact.svg"><img src="branding/logo-primary.svg" alt="Legally on Track" width="198" height="28"></picture>
+   <picture class="lgd"><source media="(max-width:900px)" srcset="branding/logo-compact-reverse.svg"><img src="branding/logo-reverse.svg" alt="Legally on Track" width="198" height="28"></picture>
+  </div>
   <div class="co"><label for="cosel">Company</label><select id="cosel" aria-label="Company"></select><span id="demoflag"></span></div>
   <nav id="nav" aria-label="Main"></nav>
   <div class="adm">
@@ -282,7 +295,7 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 <script src="phase4.js?v=bf3b639a08"></script>
 <script src="captable.js?v=fe64152ee7"></script>
 <script src="docgen.js?v=cb8e4f99fc"></script>
-<script src="auth.js?v=ae8d5a04df"></script>
+<script src="auth.js?v=c63b54e22d"></script>
 <script src="tenancy.js?v=511b13d2a8"></script>
 <script src="app.js?v=5e580add32"></script>
 </body>
