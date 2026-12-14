@@ -1,4 +1,4 @@
--- Phase 4: corporate governance and document management (schema version 3).
+-- Phase 4: corporate governance and document management (schema version 3; share ledger v2 = version 4).
 -- Extends the Phase 2/3 schema. Directors and shareholders reuse company_directors / company_shareholders
 -- (new columns are added by server/db.py migrate()). The evidence table is extended into the document repository
 -- by the same migration (task becomes optional, versions are kept).
@@ -17,33 +17,56 @@ CREATE TABLE IF NOT EXISTS share_classes (
   is_sample      INTEGER NOT NULL DEFAULT 0 CHECK (is_sample IN (0,1)),
   created_at     TEXT NOT NULL,
   updated_at     TEXT NOT NULL,
+  -- share ledger v2 (older databases get these columns from db.migrate)
+  class_code     TEXT,
+  currency       TEXT DEFAULT 'INR',
+  liquidation_preference TEXT,
+  class_status   TEXT DEFAULT 'active',
   UNIQUE (company_id, class_name)
 );
 
+-- Share ledger v2 (schema version 4). Older databases are rebuilt into this layout by db._upgrade_share_ledger,
+-- which reads this statement, so this is the single definition of the table.
 CREATE TABLE IF NOT EXISTS share_transactions (
   id                    TEXT PRIMARY KEY,
   company_id            TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-  transaction_type      TEXT NOT NULL CHECK (transaction_type IN ('opening_balance','allotment','transfer','correction')),
-  transaction_date      TEXT NOT NULL,
+  ref_no                INTEGER NOT NULL,                      -- shown as SH-001, per company
+  transaction_type      TEXT NOT NULL CHECK (transaction_type IN ('opening_balance','initial_allotment','allotment','transfer','correction',
+                                                                  'reversal','buyback','cancellation')),
+  transaction_date      TEXT NOT NULL,                         -- date the transaction was agreed / entered into
+  effective_date        TEXT,                                  -- date it took legal effect (ownership changes from this date)
   share_class_id        TEXT NOT NULL REFERENCES share_classes(id),
-  status                TEXT NOT NULL CHECK (status IN ('proposed','approved','effective','withdrawn')),
+  status                TEXT NOT NULL CHECK (status IN ('draft','proposed','approved','effective','rejected','withdrawn','reversed')),
   issue_method          TEXT CHECK (issue_method IN ('private_placement','rights','esop','bonus','subscriber','other')),
+  face_value            REAL,                                  -- per share, copied from the class when recorded
   issue_price           REAL CHECK (issue_price IS NULL OR issue_price >= 0),
+  premium_per_share     REAL,
+  currency              TEXT NOT NULL DEFAULT 'INR',
   consideration_type    TEXT CHECK (consideration_type IN ('cash','other_than_cash','none')),
   consideration_amount  REAL CHECK (consideration_amount IS NULL OR consideration_amount >= 0),
   application_money_received_on TEXT,
   instrument_executed_on TEXT,          -- transfers: date the transfer deed (SH-4) was signed
   instrument_received_on TEXT,          -- transfers: date the company received it
   approval_details      TEXT,
+  approval_date         TEXT,
+  approved_by           TEXT REFERENCES users(id) ON DELETE SET NULL,
   resolution_id         TEXT REFERENCES resolutions(id) ON DELETE SET NULL,
-  reference             TEXT,
+  meeting_id            TEXT REFERENCES meetings(id) ON DELETE SET NULL,
+  reference             TEXT,                                  -- the user's own reference (e.g. resolution number)
   notes                 TEXT,
+  status_reason         TEXT,                                  -- why it was rejected, cancelled or reversed
+  status_changed_by     TEXT REFERENCES users(id) ON DELETE SET NULL,
+  status_changed_at     TEXT,
+  reverses_id           TEXT REFERENCES share_transactions(id),
+  request_id            TEXT,                                  -- client idempotency key: the same form submitted twice is one transaction
   is_sample             INTEGER NOT NULL DEFAULT 0 CHECK (is_sample IN (0,1)),
   created_by            TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at            TEXT NOT NULL,
   updated_at            TEXT NOT NULL,
   effective_at          TEXT,
-  effective_by          TEXT REFERENCES users(id) ON DELETE SET NULL
+  effective_by          TEXT REFERENCES users(id) ON DELETE SET NULL,
+  UNIQUE (company_id, ref_no),
+  UNIQUE (company_id, request_id)
 );
 CREATE INDEX IF NOT EXISTS ix_sharetx_company ON share_transactions(company_id, status, transaction_date);
 
@@ -53,10 +76,12 @@ CREATE TABLE IF NOT EXISTS share_transaction_parties (
   shareholder_id         TEXT NOT NULL REFERENCES company_shareholders(id),
   party_role             TEXT NOT NULL CHECK (party_role IN ('holder','allottee','transferor','transferee','increase','decrease')),
   quantity               INTEGER NOT NULL CHECK (quantity > 0),
-  certificate_reference  TEXT
+  certificate_reference  TEXT,
+  consideration_amount   REAL
 );
 CREATE INDEX IF NOT EXISTS ix_sharetxp_tx ON share_transaction_parties(transaction_id);
 
+-- Derived records: the ledger is the source of truth. Snapshots are never edited; they can be reconciled against the ledger.
 CREATE TABLE IF NOT EXISTS shareholding_snapshots (
   id              TEXT PRIMARY KEY,
   company_id      TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
@@ -64,7 +89,10 @@ CREATE TABLE IF NOT EXISTS shareholding_snapshots (
   transaction_id  TEXT REFERENCES share_transactions(id) ON DELETE CASCADE,
   total_shares    INTEGER NOT NULL,
   ownership_json  TEXT NOT NULL,
-  created_at      TEXT NOT NULL
+  created_at      TEXT NOT NULL,
+  snapshot_type   TEXT DEFAULT 'transaction',                   -- initial / transaction / periodic / manual
+  class_totals_json TEXT,
+  requested_by    TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_snap_company ON shareholding_snapshots(company_id, effective_date);
 

@@ -4,6 +4,7 @@
    server/calendar_svc.py). The browser never works out a legal deadline or decides applicability.
    ===================================================================================== */
 (() => {
+const plainRef = v => String(v).replace(/\s*\b(?:TH|DL|OB|PEN)-[A-Z0-9-]+(?:\s*\/\s*(?:TH|DL|OB|PEN)-[A-Z0-9-]+)*/g, '').trim();   // internal rule codes are not shown
 const P3 = window.P3 = {};
 let X = null, L = null;
 const C = {};                                   // company id -> {dash, dashKey, list, listKey, opts, task: {}, hist, docs, members, cal: {}}
@@ -249,7 +250,7 @@ function legal(t){
  const steps = t.deadline.steps || [];
  return `<div class="lg">${row('Law', esc(g.act))}${row('Sections', esc(g.sections.map(s => 's.' + s).join(', ')))}${row('Rules', esc(g.rules.join('; ')))}
   ${row('Forms', esc(g.forms.join(', ')))}${row('Time limit in the law', esc(g.deadline_text))}${row('Who it applies to', esc(g.applicability))}
-  ${row('When it is triggered', esc(g.trigger_condition))}${g.threshold && g.threshold !== 'None' ? row('Threshold', esc(g.threshold)) : ''}</div>
+  ${row('When it is triggered', esc(g.trigger_condition))}${g.threshold && g.threshold !== 'None' ? row('Threshold', esc(plainRef(g.threshold))) : ''}</div>
   <div class="qa"><b>Why it applies to your company</b>${esc(g.applicability_reason || '—')}</div>
   ${steps.length ? `<div class="qa"><b>How the date was worked out</b><ul class="steps2">${steps.map(s => `<li>${esc(cap(s.display_text || ''))}${s.trigger_date ? `. Counted from ${esc(s.anchor_label)} (${esc(dL(s.trigger_date))})` : s.anchor_label ? `. Counted from ${esc(s.anchor_label)}, which we do not have yet` : ''}${s.due_date ? `: due ${esc(dL(s.due_date))}` : ''}.
    ${s.basis ? `<span class="mute">Basis: ${esc(s.basis)}.</span>` : ''}${s.verification_status === 'Needs-Verification' ? ' <span class="pill or">Not yet verified – no date shown</span>' : ''}${s.warning ? `<div class="sm mute">${esc(s.warning)}</div>` : ''}${s.note ? `<div class="sm mute">${esc(s.note)}</div>` : ''}</li>`).join('')}</ul>

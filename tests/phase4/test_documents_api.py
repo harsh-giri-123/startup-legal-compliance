@@ -146,7 +146,7 @@ class DocsAPI(unittest.TestCase):
                 if s == 201:
                     made.add(t["id"])
                     break
-        self.assertEqual(made, set(t["id"] for t in reg["templates"]) - {"TPL-ALLOTMENT", "TPL-DIR-RESIGN-ACK", "TPL-SH-RES"})   # no sample allotment, resignation or shareholder resolution
+        self.assertEqual(made, set(t["id"] for t in reg["templates"]) - {"TPL-DIR-RESIGN-ACK", "TPL-SH-RES"})   # no sample resignation or shareholder resolution
 
     def test_template_review_status(self):
         s, _ = self.a.get("/api/admin/templates")
@@ -183,7 +183,7 @@ class DocsAPI(unittest.TestCase):
 
     def test_records_of_one_company_cannot_be_used_in_another(self):
         alpha = ROUTE_CO.format(self.alpha)
-        m = self.meeting("October")
+        m = self.meeting("August")
         self.assertEqual(self.a.get(alpha + f"/meetings/{m['id']}")[0], 404)
         s, b = self.a.post(alpha + "/templates/TPL-MINUTES/generate", {"record_id": m["id"]})
         self.assertEqual(s, 422)

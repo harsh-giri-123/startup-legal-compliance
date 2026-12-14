@@ -21,13 +21,13 @@ EVENT_LABEL = {
     "director_appointment_proposed": "Director appointment proposed", "director_appointment_approved": "Director appointment approved",
     "director_filing_recorded": "Director filing recorded",
     "opening_balance_recorded": "Opening shareholding recorded", "shares_allotted": "Shares allotted", "shares_transferred": "Shares transferred",
-    "shareholding_corrected": "Shareholding corrected",
+    "shareholding_corrected": "Shareholding corrected", "shares_reversed": "Share transaction reversed",
     "meeting_held": "Meeting held", "resolution_approved": "Resolution approved", "minutes_finalised": "Minutes approved",
     "auditor_appointed": "Auditor appointed",
 }
 # events that change facts the applicability engine reads (or dates the task engine reads)
 REASSESS = {"director_appointed", "director_resigned", "opening_balance_recorded", "shares_allotted", "shares_transferred",
-            "shareholding_corrected", "resolution_approved", "meeting_held", "auditor_appointed"}
+            "shareholding_corrected", "shares_reversed", "resolution_approved", "meeting_held", "auditor_appointed"}
 
 for k, v in EVENT_LABEL.items():
     T.ACTION_LABEL.setdefault("corporate." + k, v)

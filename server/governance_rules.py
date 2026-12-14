@@ -105,8 +105,10 @@ def _fy_start(d: dt.date) -> dt.date:
 def _records(con, company_id):
     """Effective allotments and transfers, and approved/executed resolutions, with the event codes and dates they carry."""
     out = []
-    for t in D.rows(con, "SELECT * FROM share_transactions WHERE company_id = ? AND status = 'effective' "
-                         "AND transaction_type IN ('allotment','transfer') ORDER BY transaction_date", (company_id,)):
+    # the legal date of an allotment or transfer is the date it took effect (share ledger v2: effective_date)
+    for t in D.rows(con, "SELECT *, COALESCE(effective_date, transaction_date) AS legal_date FROM share_transactions WHERE company_id = ? "
+                         "AND status = 'effective' AND transaction_type IN ('allotment','transfer') ORDER BY legal_date", (company_id,)):
+        t["transaction_date"] = t["legal_date"]
         if t["transaction_type"] == "allotment":
             codes = ISSUE_METHOD_EVENTS.get(t["issue_method"] or "other", [])
             res = D.row(con, "SELECT approval_date FROM resolutions WHERE id = ?", (t["resolution_id"],)) if t["resolution_id"] else None

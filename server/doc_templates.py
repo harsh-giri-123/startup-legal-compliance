@@ -124,7 +124,7 @@ TEMPLATES = {
         "sections": ["Reason (if recorded)"], "complex": False},
     "TPL-SHARE-CERT": {
         "name": "Share certificate", "category": "shareholder", "record": "share_transaction",
-        "record_filter": {"transaction_type": ["allotment", "opening_balance", "transfer"], "status": ["effective"]},
+        "record_filter": {"transaction_type": ["allotment", "initial_allotment", "opening_balance", "transfer"], "status": ["effective"]},
         "provisions": [_src("s.46 – certificate of shares"), _src("Rule 5 – issue of share certificates (Form SH-1)", "SRC-007")],
         "fields": [{"key": "holder_id", "label": "Shareholder", "type": "party", "required": True},
                    {"key": "certificate_number", "label": "Certificate number", "type": "text", "required": True},
@@ -276,8 +276,8 @@ def record_choices(con, company, tid):
         lab = lambda r: f"{'Appointment' if r['event_type'] == 'appointment' else 'Resignation'} of {r['nm']} ({r['effective_date'] or 'date to be set'})"
     else:
         from .shares import _tx_rows
-        rows = [{**t_, "transaction_type": t_["type"]} for t_ in _tx_rows(con, cid) if t_["status"] != "withdrawn"]
-        lab = lambda r: f"{r['type_label']} on {r['date']}: {r['summary']}"
+        rows = [{**t_, "transaction_type": t_["type"]} for t_ in _tx_rows(con, cid) if t_["status"] not in ("withdrawn", "rejected", "reversed")]
+        lab = lambda r: f"{r['ref']} {r['type_label']} on {r['effective_date'] or r['date']}: {r['summary']}"
     out = []
     for r in rows:
         if all(r.get(k) in v for k, v in flt.items()):
@@ -521,7 +521,7 @@ def build(tid, v, rec, c):
                       ["Name of shareholder", party["name"]], ["Class of shares", t["class"]], ["Number of shares", f"{party['quantity']:,}"],
                       ["Distinctive numbers", f"{int(v['distinctive_from']):,} to {int(v['distinctive_to']):,}"],
                       ["Face value per share", _money(t["face_value"])], ["Amount paid up per share", _money(v["paid_up_per_share"])],
-                      ["Date of " + ("allotment" if t["type"] == "allotment" else "transfer" if t["type"] == "transfer" else "entry"), t["date"]]]),
+                      ["Date of " + ("allotment" if t["type"] == "allotment" else "transfer" if t["type"] == "transfer" else "entry"), t.get("effective_date") or t["date"]]]),
                   ("p", f"This is to certify that the person named above is the registered holder of the shares described above, subject to the "
                         f"Memorandum and Articles of Association of {v['company_name']}."),
                   ("note", "[Given under the common seal, if any, of the company. Confirm the signatories required by Rule 5(3) of the Companies "

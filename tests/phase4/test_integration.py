@@ -182,9 +182,9 @@ class SampleData(unittest.TestCase):
 
     def test_nexora_governance_sample(self):
         reg = SH.register(self.con, self.cid)
-        self.assertEqual(sorted((r["shares"], r["percentage"]) for r in reg["rows"] if r["shares"]), [(1500, 15.0), (3500, 35.0), (5000, 50.0)])
+        self.assertEqual(sorted((r["shares"], r["percentage"]) for r in reg["rows"] if r["shares"]), [(3000, 25.0), (4000, 33.33), (5000, 41.67)])
         m = MT.dashboard(self.con, KB, self.user, self.c)
-        self.assertEqual(sorted(x["status"] for x in m["meetings"]), ["held", "scheduled"])
+        self.assertEqual(sorted(x["status"] for x in m["meetings"]), ["held", "held", "scheduled"])
         res = D.rows(self.con, "SELECT status FROM resolutions WHERE company_id = ?", (self.cid,))
         self.assertIn("approved", [r["status"] for r in res])
         self.assertIn("draft", [r["status"] for r in res])
@@ -201,7 +201,7 @@ class SampleData(unittest.TestCase):
         SAMPLE.load(self.con, KB, self.user["id"], self.org, db_path=self.path)
         cid = SAMPLE.status(self.con, self.org)["ids"]["nexora"]
         c = ST.company_for(self.con, self.user, cid)
-        self.assertEqual(sorted(r["shares"] for r in SH.register(self.con, cid)["rows"] if r["shares"]), [1500, 3500, 5000])
+        self.assertEqual(sorted(r["shares"] for r in SH.register(self.con, cid)["rows"] if r["shares"]), [3000, 4000, 5000])
 
 
 class UpgradeFromPhase3(unittest.TestCase):

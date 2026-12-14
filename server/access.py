@@ -33,6 +33,7 @@ PERMS = {
     "minutes.approve": MANAGERS,
     "documents.manage": MANAGERS,          # repository uploads, versions, links, generator
     "governance.comment": {"administrator", "compliance_manager", "director", "contributor"},
+    "shares.correct": {"administrator"},   # manual adjustments and reversals of the share ledger
 }
 
 

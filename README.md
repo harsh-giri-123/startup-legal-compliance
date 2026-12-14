@@ -71,7 +71,7 @@ tests/browser/run_phase3_test.sh                     # end-to-end Phase 3 (headl
 
 Builds on the Phase 2 directors and shareholders and feeds every change back into Phases 2 and 3:
 - **Directors:** appointment and resignation workflows (never deleted), DIN/KYC status ("Verified" needs a document).
-- **Shareholders:** a share ledger (opening balance, allotments, transfers, classes, ownership as at any date). Percentages are always calculated from the ledger, never typed in.
+- **Shareholders:** a transaction ledger (SH-001…) and a dynamic cap table. It covers the initial or opening shareholding, allotments, transfers, manual adjustments (administrators) and reversals. Transactions move through draft → awaiting approval → approved → effective, and approval is not the same as legal effect. You can view ownership on any date, compare two dates, keep snapshots and reconcile them, and download six CSV/PDF reports labelled as not a statutory register. Percentages are always calculated by the server from the ledger, never typed in. See `docs/phase4/08_share_ledger.md`.
 - **Meetings and resolutions:** Board meetings, AGMs and EGMs; agenda, attendance, quorum from statutory rules (or "Manual review required"), decisions, resolutions, versioned **DRAFT** minutes, approval and signed copy.
 - **Document Repository and Document Generator:** search, versions and links; 11 templates producing DOCX and PDF drafts. Every template is "Under legal review" until a qualified reviewer approves it, and its output is watermarked.
 - **One corporate event service:** reassessment, a Phase 3 task per record, history and audit.
@@ -88,9 +88,10 @@ tests/browser/run_phase4_test.sh                     # end-to-end Phase 4 (headl
 | Corporate events | `server/corporate_events.py`, `server/governance_rules.py`, `docs/phase4/03_corporate_events.md` |
 | Templates and output | `server/doc_templates.py`, `server/docx.py`, `server/pdf.py`, `docs/phase4/04_templates.md` |
 | Registers and meetings | `server/directors.py`, `server/shares.py`, `server/meetings.py`, `server/documents.py` |
-| Frontend | `site/phase4.js` |
+| Frontend | `site/phase4.js`, `site/captable.js` (share ledger and cap table) |
 | Tests and acceptance status | `tests/phase4/`, `tests/browser/phase4_test.js`, `docs/phase4/05_test_report.md` |
 | Known limitations / deployment | `docs/phase4/06_known_limitations.md`, `07_deployment_and_migration.md` |
+| Share ledger and cap table | `server/shares.py`, `server/share_reports.py`, `docs/phase4/08_share_ledger.md` |
 
 ## Commands (Python 3.10+, standard library only)
 

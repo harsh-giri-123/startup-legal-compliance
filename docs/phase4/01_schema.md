@@ -31,3 +31,17 @@ Schema version 3. It is applied by `db.migrate()` from `db/phase4_schema.sql`, t
 | `company_governance` | What the company has confirmed about its Articles (board and member quorum). |
 
 All new tables carry `company_id`, with `ON DELETE CASCADE` where it applies. Every query is scoped by the company that `store.company_for` resolved for the signed-in user.
+
+## Share ledger v2 (schema v4)
+
+`share_transactions` is rebuilt with:
+
+- references (`ref_no`);
+- effective and approval dates;
+- face value and premium;
+- meeting and resolution links;
+- a status trail and reversal links (`reverses_id`);
+- an idempotency key (`request_id`);
+- the full status set: draft, proposed, approved, effective, rejected, withdrawn, reversed.
+
+New columns also go on `share_classes`, `share_transaction_parties` and `shareholding_snapshots`. Details and the migration are in `08_share_ledger.md`.

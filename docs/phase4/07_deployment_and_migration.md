@@ -12,7 +12,14 @@
    - numbers the replacement chains;
    - on any error it rolls back.
 3. It applies `db/phase4_schema.sql` and adds the new director and shareholder columns.
-4. It records schema version 3.
+4. **Share ledger v2 (schema v4)**, only if `share_transactions.ref_no` is missing:
+   - rebuilds `share_transactions` in one transaction and keeps every row;
+   - numbers SH references per company, sets effective dates and copies face values;
+   - checks row counts and foreign keys, and rolls back on any error;
+   - adds the new class, party and snapshot columns.
+
+   See `08_share_ledger.md`.
+5. It records the schema version (4).
 
 Before deploying, **back up the database and the evidence folder**, and run the migration on a copy of production:
 

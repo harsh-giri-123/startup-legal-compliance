@@ -18,3 +18,7 @@ All routes are under `/api/companies/{company}` and need a signed-in member of t
 | Platform admin | `GET /api/admin/templates`, `PUT /api/admin/templates/{TPL-…}` `{status, reviewer_name, notes}` | platform admin only (404 for everyone else) |
 
 The Phase 2 routes `POST/PUT/DELETE /directors` and `/shareholders` are unchanged, and the company profile form still uses them. Once a share ledger exists, the Phase 2 shareholder save keeps the ledger's share counts and changes only the contact details.
+
+## Share ledger and cap table
+
+The full route list (cap table on a date, history, compare, snapshots, reconcile, reports, transaction register and lifecycle) is in `08_share_ledger.md` section 4. Manual adjustments and reversals need `shares.correct` (administrators).

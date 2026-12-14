@@ -65,3 +65,7 @@ Run on 14 December 2026 (Python 3.14 locally). The server run on Python 3.12 is 
 - **Quorum and notice rules** are read from the Companies Act, 2013. Their research status is "Verified-Statute" and their legal review is "Pending".
 - **Event-code mappings** are product configuration.
 - **Filings.** The platform never files, never generates an MCA acknowledgement, and never marks a filing done. "Filed" on a director event is the user's statement, with a reference they enter.
+
+## Share ledger and cap table (2026-12-14)
+
+`tests/phase4/test_cap_table.py` (26 tests) covers the 18 mandatory tests of the share ledger spec, plus migration, permissions, reports and the API. The mapping and results are in `08_share_ledger.md` section 8. All Python suites (Phases 1 to 4) and all four browser suites pass.

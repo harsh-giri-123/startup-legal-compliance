@@ -10,3 +10,12 @@
 8. **Personal details not collected.** Date of birth, residential address and identity documents of directors are not collected (by design).
 9. **Static mode.** The artifact's static mode does not include Phase 4. Phase 4 needs the server.
 10. **Storage.** Generated and uploaded documents use the Phase 3 storage on disk (`<db dir>/evidence`, mode 0600). They are not encrypted at rest. Back them up with the database.
+
+## Share ledger
+
+See `08_share_ledger.md` section 9. In short:
+
+- buybacks and cancellations are not available yet;
+- reports are not a certified register of members;
+- approvals are recorded, not verified;
+- the single-writer SQLite lock is the concurrency control.

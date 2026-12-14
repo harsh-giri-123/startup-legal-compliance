@@ -32,8 +32,9 @@ def _record_names(con, company_id):
         n[("director_event", r["id"])] = f"{'Appointment' if r['event_type'] == 'appointment' else 'Resignation'} of {r['name']}"
     for r in D.rows(con, "SELECT id, shareholder_name FROM company_shareholders WHERE company_id = ?", (company_id,)):
         n[("shareholder", r["id"])] = r["shareholder_name"]
-    for r in D.rows(con, "SELECT id, transaction_type, transaction_date FROM share_transactions WHERE company_id = ?", (company_id,)):
-        n[("share_transaction", r["id"])] = f"{r['transaction_type'].replace('_', ' ').capitalize()} on {r['transaction_date']}"
+    for r in D.rows(con, "SELECT id, ref_no, transaction_type, COALESCE(effective_date, transaction_date) AS d FROM share_transactions WHERE company_id = ?",
+                    (company_id,)):
+        n[("share_transaction", r["id"])] = f"SH-{r['ref_no']:03d} {r['transaction_type'].replace('_', ' ').capitalize()} ({r['d']})"
     for r in D.rows(con, "SELECT id, title, meeting_date FROM meetings WHERE company_id = ?", (company_id,)):
         n[("meeting", r["id"])] = f"{r['title']} ({r['meeting_date']})"
     for r in D.rows(con, "SELECT id, title FROM resolutions WHERE company_id = ?", (company_id,)):

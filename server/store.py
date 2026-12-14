@@ -438,6 +438,9 @@ def remove_shareholder(con, kb, user, company_id, sid, ip=None):
         from . import shares as SH
         if SH.has_ledger(con, company_id) and (old["number_of_shares"] or 0) > 0:
             raise S.ValidationError({"shareholder": "This shareholder still holds shares in the share register. Record a transfer first."})
+        if D.row(con, "SELECT 1 FROM share_transaction_parties WHERE shareholder_id = ? LIMIT 1", (sid,)):
+            raise S.ValidationError({"shareholder": "This shareholder appears in the share ledger, so the record is kept for ownership "
+                                                    "history. It is shown as an exited shareholder."})
         con.execute("UPDATE company_shareholders SET status = 'removed', updated_at = ? WHERE id = ?", (D.now(), sid))
         D.audit(con, user["id"], company_id, "shareholder.removed", "shareholder", sid, {"name": old["shareholder_name"]}, ip)
         ra = reassess(con, kb, c, user["id"], f"Shareholder removed: {old['shareholder_name']}", ip)

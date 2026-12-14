@@ -71,6 +71,12 @@ def run_jobs(db_path, kb, today=None, channel=None, force_sync=False):
         with D.transaction(con):
             out["reminders"] = N.run_reminders(con, today)
         out["emails"] = N.deliver_pending(con, channel)
+        try:                                              # month-end ownership snapshots (derived records; idempotent)
+            from . import shares as SH
+            out["snapshots"] = SH.periodic_snapshots(con, today)
+        except Exception:   # noqa: BLE001
+            out["errors"] += 1
+            traceback.print_exc()
         with D.transaction(con):
             con.execute("UPDATE job_runs SET finished_at = ?, status = ?, detail_json = ? WHERE id = ?",
                         (D.now(), "ok" if not out["errors"] else "partial", D.jdump(out), rid))

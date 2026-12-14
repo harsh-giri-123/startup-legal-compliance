@@ -32,3 +32,7 @@ Examples:
 - a special resolution to change the name gives MGT-14 and INC-24 tasks (OB-EVT-011 and OB-EVT-012).
 
 Where the KB records an exemption (for example s.179(3) board resolutions in private companies), no task is created. No task is ever marked complete automatically.
+
+## Reversals
+
+`shares_reversed` ("Share transaction reversed") is emitted when an administrator reverses an effective share transaction. Like the other share events, it triggers re-assessment. The original event and its tasks are kept.

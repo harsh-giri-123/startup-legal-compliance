@@ -141,10 +141,17 @@ class Shareholders(GovCase):
         with self.assertRaises(S.ValidationError):
             self.transfer(sid, self.asha, 100, date=days(-10))
         # a proposed transfer becoming effective later is checked against everything effective by then
+        # shares in a pending transfer are reserved: a second transfer of the same shares is refused
         p = self.transfer(sid, self.asha, 100, status="proposed", date=days(-1))
-        self.transfer(sid, self.ravi, 100, date=days(-2))
+        with self.assertRaises(S.ValidationError) as cm:
+            self.transfer(sid, self.ravi, 100, date=days(-2))
+        self.assertIn("pending", cm.exception.errors["parties"])
+        # and a pending transfer is re-checked against the whole ledger when it takes effect
+        SH.transition(self.con, KB, self.user, self.c, p["id"], "cancel", {})
+        p2 = self.transfer(sid, self.asha, 100, status="proposed", date=days(-1))
+        self.con.execute("UPDATE share_transaction_parties SET quantity = 150 WHERE transaction_id = ?", (p2["id"],))
         with self.assertRaises(S.ValidationError):
-            SH.transition(self.con, KB, self.user, self.c, p["id"], "effective", {})
+            SH.transition(self.con, KB, self.user, self.c, p2["id"], "effective", {})
 
     def test_ownership_history(self):
         sid = self.holder("Investor")
@@ -196,9 +203,18 @@ class Shareholders(GovCase):
         self.assertEqual(D.row(self.con, "SELECT COUNT(*) n FROM share_transactions WHERE company_id = ?", (self.cid,))["n"], 1)
 
     def test_correction_requires_reason_and_is_audited(self):
-        SH.record(self.con, KB, self.user, self.c, {"transaction_type": "correction", "transaction_date": days(-1), "notes": "Typo in the opening register",
-                                                    "parties": [{"shareholder_id": self.asha, "role": "decrease", "quantity": 100},
-                                                                {"shareholder_id": self.ravi, "role": "increase", "quantity": 100}]})
+        with self.assertRaises(S.ValidationError):
+            SH.record(self.con, KB, self.user, self.c, {"transaction_type": "correction", "transaction_date": days(-1),
+                                                        "parties": [{"shareholder_id": self.ravi, "role": "increase", "quantity": 100}]})
+        r = SH.record(self.con, KB, self.user, self.c, {"transaction_type": "correction", "transaction_date": days(-1), "notes": "Typo in the opening register",
+                                                        "status": "effective",
+                                                        "parties": [{"shareholder_id": self.asha, "role": "decrease", "quantity": 100},
+                                                                    {"shareholder_id": self.ravi, "role": "increase", "quantity": 100}]})
+        self.assertEqual(self.reg()[0]["Ravi"][0], 5000)                 # an adjustment never takes effect without approval
+        with self.assertRaises(S.ValidationError):
+            SH.transition(self.con, KB, self.user, self.c, r["id"], "effective", {})
+        SH.transition(self.con, KB, self.user, self.c, r["id"], "approve", {})
+        SH.transition(self.con, KB, self.user, self.c, r["id"], "effective", {})
         self.assertEqual(self.reg()[0]["Ravi"][0], 5100)
         self.assertIn("corporate.shareholding_corrected", self.history_actions())
 

@@ -6,9 +6,10 @@
    ===================================================================================== */
 (() => {
 const P4 = window.P4 = {};
+P4.ext = [];                                     // extensions (site/captable.js) attached with the shared helpers
 let X = null, L = null;
 const C = {};                                    // company id -> {path: response}
-const UI = {shtab: 'current', mtab: 'overview', repo: {}, asOf: ''};
+const UI = {mtab: 'overview', repo: {}};
 let ADMIN_TPL = null;
 const MAX_BYTES = 10 * 1024 * 1024;
 const EXT = ['pdf', 'docx', 'xlsx', 'jpg', 'jpeg', 'png'];
@@ -31,6 +32,7 @@ P4.attach = (ctx, lib) => {
    ['admin-jobs', 'Background jobs & tasks', 'clock'], ['admin-templates', 'Template review', 'review']]]);
   return n;
  };
+ P4.ext.forEach(f => f(X, L, P4.h));
  P2.ADMIN_VIEWS.push('admin-templates');
  const navOf = P2.navOf;
  P2.navOf = r => ({director: 'directors', shareholder: 'shareholders', meeting: 'meetings', resolution: 'resolutions', generate: 'generator'}[r] || navOf(r));
@@ -104,6 +106,10 @@ function docsList(docs, link){
 }
 const bar = rows => `<div class="own" role="img" aria-label="Ownership: ${esc(rows.map(r => `${r.name} ${r.percentage}%`).join(', '))}">${rows.map((r, i) => `<i style="width:${Math.max(0, r.percentage)}%" class="s${i % 4}"></i>`).join('')}</div>
  <div class="ownl">${rows.map((r, i) => `<span><i class="s${i % 4}"></i>${esc(r.name)} <b>${r.percentage}%</b></span>`).join('')}</div>`;
+
+/* helpers shared with extensions (site/captable.js) */
+P4.h = {get, done, base, cur, qs, loading, esc, dS, n0, rs, pill, st, card, can, taskList, today, tbl, td, opt, pairs, field, ta, btns, docLink, eventsList, docsList, bar,
+ dialogYes: (...a) => dialogYes(...a)};
 
 /* ---------------- views ---------------- */
 const VIEWS = {};
@@ -180,73 +186,6 @@ function dirForm(x, o, mode){
  ${L.inp('kyc_updated_on', 'KYC last updated', x.kyc_updated_on, `type="date" max="${today()}"`)}</div>
  <p class="sm mute">We only ask for what compliance tracking needs. Date of birth, address and identity numbers are not stored.</p>`;
 }
-
-/* ---- shareholders ---- */
-VIEWS.shareholders = () => {
- const s = get('/shareholders' + (UI.asOf ? `?as_of=${UI.asOf}` : ''));
- const head = `<h1>Shareholders</h1><p class="lede">Who owns the company. Holdings are worked out from allotments and transfers, never typed in directly.</p>`;
- if (s === undefined) return head + loading;
- if (!s) return head;
- const r = s.register, m = can(s), cat = r.by_category;
- const tabs = [['current', 'Current ownership'], ['history', 'Ownership history'], ['transactions', 'Transactions'], ['classes', 'Share classes']];
- return head + `
- <div class="sum sum4">${card('users', r.rows.length, 'shareholders with shares')}${card('scale', n0(r.total_shares), 'shares issued')}
-  ${card('building', (cat.founder?.percentage ?? 0) + '%', 'held by founders')}${card('check', (cat.investor?.percentage ?? 0) + '%', 'held by investors')}</div>
- ${!s.ledger ? ledgerStart(s, m) : ''}
- ${s.pending.length ? `<section class="card sec"><div class="sech"><h2>Not yet effective</h2></div>${txTable(s.pending, m)}<p class="sm mute">A proposed or approved allotment or transfer does not change anyone's holding until you record it as effective.</p></section>` : ''}
- <section class="card sec"><div class="sech"><div class="seg" role="group" aria-label="Shareholder views">${tabs.map(([k, l]) => `<button type="button" data-p4="shtab" data-t="${k}" aria-pressed="${UI.shtab === k}">${esc(l)}</button>`).join('')}</div>
-  ${m ? `<span><button class="btn sm" data-p4="sh-add">Add Shareholder</button> ${s.ledger || !s.legacy?.rows.length ? `<button class="btn sm" data-p4="tx" data-t="allotment">Record allotment</button> ` : ''}${s.ledger ? `<button class="btn sm" data-p4="tx" data-t="transfer">Record transfer</button> <button class="btn sm ghost" data-p4="tx" data-t="correction">Correction</button>` : ''}</span>` : ''}</div>
-  ${UI.shtab === 'current' ? shCurrent(s) : UI.shtab === 'history' ? shHistory() : UI.shtab === 'transactions' ? txTable(s.transactions, m) : shClasses(s, m)}</section>
- <section class="card sec"><div class="sech"><h2>Share-related compliance tasks</h2><a class="sm" href="#compliance">All tasks</a></div>${taskList(s.tasks, 'No open share-related tasks.')}</section>`;
-};
-function ledgerStart(s, m){
- const g = s.legacy;
- return `<section class="card sec"><div class="sech"><h2>Start your share register</h2></div>
- <p>The figures below come from your company profile. To keep an accurate register, confirm them once as your opening shareholding. After that, holdings change only through allotments and transfers.</p>
- ${tbl(['Shareholder', 'Shares', 'Ownership'], g.rows.map(x => `<tr>${td('Shareholder', esc(x.name))}${td('Shares', n0(x.shares))}${td('Ownership', x.percentage == null ? '—' : x.percentage + '%')}</tr>`), 'No shareholders in your profile yet.')}
- ${m && g.ready ? `<button class="btn pri" data-p4="opening">Confirm as opening shareholding</button>` : g.rows.length ? `<p class="sm mute">Add the number of shares each shareholder holds (Company Overview → shareholders) to start the register.</p>` : '<p class="sm mute">No shareholders yet. Add them, then record the subscribers\' shares as an allotment.</p>'}</section>`;
-}
-function shCurrent(s){
- const r = s.as_of?.register || s.register, cap = s.capital;
- const holders = new Set(r.rows.map(x => x.id)), others = s.contacts.filter(x => !holders.has(x.id));
- return `<div class="toolbar"><label>View ownership on<input type="date" data-p4f="asof" value="${esc(UI.asOf)}" max="${today()}"></label>${UI.asOf ? '<button class="btn sm ghost" data-p4="asof-clear">Today</button>' : ''}</div>
- ${r.rows.length ? bar(r.rows) : ''}
- ${tbl(['Shareholder', 'Category', 'Class', 'Shares', 'Ownership'], r.rows.map(x => `<tr>${td('Shareholder', `<a href="#shareholder/${esc(x.id)}">${esc(x.name)}</a>${x.sample ? ' ' + pill('Sample') : ''}`)}${td('Category', esc(x.category_label))}
-  ${td('Class', esc(Object.keys(x.by_class).join(', ')))}${td('Shares', n0(x.shares), 'num')}${td('Ownership', `<b>${x.percentage}%</b>`, 'num')}</tr>`).concat(r.rows.length ? [`<tr class="tot">${td('', '<b>Total</b>')}${td('', '')}${td('', '')}${td('Shares', `<b>${n0(r.total_shares)}</b>`, 'num')}${td('', '<b>100%</b>', 'num')}</tr>`] : []), 'No shares recorded in the register yet.')}
- <dl class="p4kv sec">${[['Authorised capital', rs(cap.authorised)], ['Issued capital (nominal)', cap.issued_nominal == null ? 'Add the face value of each class' : rs(cap.issued_nominal)], ['Room to issue more', cap.headroom == null ? '—' : rs(cap.headroom)], ['Paid-up capital (profile)', rs(cap.paid_up)]].map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`).join('')}</dl>
- ${others.length ? `<h3>Other shareholder records</h3><p class="sm mute">People and entities recorded without shares (for example before an allotment, or after transferring all their shares).</p><ul class="list">${others.map(x => `<li class="row" style="grid-template-columns:minmax(0,1fr) auto"><div><a href="#shareholder/${esc(x.id)}">${esc(x.name)}</a><div class="s">${esc(x.category_label)}</div></div><span></span></li>`).join('')}</ul>` : ''}`;
-}
-function shHistory(){
- const h = get('/shareholders/history');
- if (h === undefined) return loading;
- const list = (h?.history || []).slice().reverse();
- return list.length ? list.map(x => `<div class="hist"><h3>${esc(dS(x.date))} · ${esc(x.type || '')}</h3><p class="sm">${esc(x.change || '')}</p>
-  ${tbl(['Shareholder', 'Class', 'Shares', 'Ownership'], x.ownership.map(o => `<tr>${td('Shareholder', esc(o.name))}${td('Class', esc(o.class))}${td('Shares', n0(o.shares), 'num')}${td('Ownership', o.percentage + '%', 'num')}</tr>`), '')}
-  <p class="sm mute">Total ${n0(x.total_shares)} shares after this change.</p></div>`).join('') : '<p class="empty">No ownership history yet.</p>';
-}
-function txTable(txs, m){
- return tbl(['Date', 'Type', 'Details', 'Status', ''], txs.map(t => `<tr>${td('Date', esc(dS(t.date)))}${td('Type', esc(t.type_label) + (t.issue_method_label ? `<div class="sm mute">${esc(t.issue_method_label)}</div>` : ''))}
-  ${td('Details', esc(t.summary) + `<div class="sm mute">${esc(t.class || '')}${t.issue_price != null ? ' · issue price ' + rs(t.issue_price) : ''}${t.premium ? ' (premium ' + rs(t.premium) + ')' : ''}${t.consideration_amount != null ? ' · consideration ' + rs(t.consideration_amount) : ''}${t.notes ? ' · ' + esc(t.notes) : ''}</div>`)}
-  ${td('Status', st(t.status, t.status_label) + (t.sample ? ' ' + pill('Sample') : ''))}
-  ${td('', m ? [t.status === 'proposed' ? `<button class="btn sm" data-p4="txa" data-a="approve" data-id="${esc(t.id)}">Approve</button>` : '', ['proposed', 'approved'].includes(t.status) ? `<button class="btn sm pri" data-p4="txa" data-a="effective" data-id="${esc(t.id)}" data-date="${esc(t.date)}">Make effective</button> <button class="btn sm ghost" data-p4="txa" data-a="withdraw" data-id="${esc(t.id)}">Withdraw</button>` : ''].join(' ') : '')}</tr>`), 'No transactions recorded.');
-}
-function shClasses(s, m){
- return `${tbl(['Class', 'Type', 'Face value', 'Voting rights', 'Dividend rights', ''], s.classes.map(c => `<tr>${td('Class', esc(c.name) + (c.default ? ' ' + pill('Default') : ''))}${td('Type', esc(c.type === 'preference' ? 'Preference' : 'Equity'))}${td('Face value', c.face_value == null ? 'Not recorded' : rs(c.face_value))}
-  ${td('Voting rights', esc(c.voting_rights || '—'))}${td('Dividend rights', esc(c.dividend_rights || '—'))}${td('', m ? `<button class="btn sm" data-p4="cls" data-id="${esc(c.id)}">Edit</button>` : '')}</tr>`), 'The default class "Equity shares" is created with your first transaction.')}
- ${m ? '<button class="btn sm sec" data-p4="cls">Add share class</button>' : ''}`;
-}
-VIEWS.shareholder = () => {
- const id = X.arg(), d = get(`/shareholders/${id}`);
- if (d === undefined) return loading;
- if (!d) return '<p class="empty">Shareholder not found.</p>';
- const h = d.holder, sd = cur()['/shareholders'];
- return `<p class="sm"><a href="#shareholders">← Shareholders</a></p><h1>${esc(h.name)}</h1><p class="lede">${esc(h.category_label)} · ${n0(d.shares)} shares</p>
- <section class="card"><div class="sech"><h2>Contact details</h2>${can(sd) ? `<button class="btn sm" data-p4="sh-edit" data-id="${esc(h.id)}">Edit</button>` : ''}</div>
-  <dl class="p4kv">${[['Type', h.type], ['Email', h.email || '—'], ['Phone', h.phone || '—'], ['Address', h.address || '—']].map(([l, v]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-  <p class="sm mute">Changing contact details does not change the share history.</p></section>
- <section class="card sec"><div class="sech"><h2>Transactions</h2></div>${txTable(d.transactions, false)}</section>
- <section class="card sec">${docsList(d.documents, can(sd) ? ['shareholder', h.id, 'share_certificate'] : null)}</section>`;
-};
 
 /* ---- meetings ---- */
 VIEWS.meetings = () => {
@@ -432,25 +371,6 @@ function governanceSettings(){
 }
 
 /* ---------------- dialogs ---------------- */
-function txDlg(kind){
- const s = cur()['/shareholders' + (UI.asOf ? `?as_of=${UI.asOf}` : '')] || cur()['/shareholders'];
- const o = s.options, holders = s.contacts.map(h => [h.id, h.name]), cls = s.classes.map(c => [c.id, c.name]);
- const rows = (role, n) => Array.from({length: n}, (_, i) => `<div class="fgrid prow">${L.sel(`p${i}_holder`, i ? '' : 'Shareholder', holders, '')}${L.inp(`p${i}_qty`, i ? '' : 'Number of shares', '', 'type="number" min="1" step="1"')}${role === 'correction' ? L.sel(`p${i}_role`, i ? '' : 'Change', [['increase', 'Add shares'], ['decrease', 'Remove shares']], 'increase') : L.inp(`p${i}_cert`, i ? '' : 'Certificate no. (optional)', '', 'maxlength="60"')}</div>`).join('');
- const statusSel = L.sel('status', 'Stage', [['proposed', 'Proposed'], ['approved', 'Approved internally'], ['effective', 'Already legally effective']], 'proposed', 'Holdings change only when it is effective.');
- const clsSel = cls.length ? L.sel('share_class_id', 'Share class', cls, cls[0]?.[0]) : '';
- let body = '';
- if (kind === 'allotment') body = `<div class="fgrid">${L.inp('transaction_date', 'Allotment date', today(), 'type="date" required')}${clsSel}${L.sel('issue_method', 'How are the shares issued?', pairs(o.issue_methods), '', '')}
-  ${L.inp('issue_price', 'Issue price per share (₹)', '', 'type="number" min="0" step="any"')}${L.sel('consideration_type', 'Consideration', pairs(o.consideration), 'cash')}${L.inp('consideration_amount', 'Total consideration (₹)', '', 'type="number" min="0" step="any"')}
-  ${L.inp('application_money_received_on', 'Application money received on', '', `type="date" max="${today()}"`)}${statusSel}</div><h3>Allottees</h3>${rows('allottee', 4)}
-  ${L.inp('approval_details', 'Approval (for example board meeting date)', '', 'maxlength="500"')}<p class="sm mute">Add new people first with "Add Shareholder". Filing tasks (for example the return of allotment) are created when the allotment is effective.</p>`;
- else if (kind === 'transfer') body = `<div class="fgrid">${L.inp('transaction_date', 'Date of transfer (registered)', today(), 'type="date" required')}${clsSel}
-  ${L.sel('from', 'From (transferor)', holders, '')}${L.sel('to', 'To (transferee)', holders, '')}${L.inp('quantity', 'Number of shares', '', 'type="number" min="1" step="1" required')}${L.inp('certificate_reference', 'New certificate no. (optional)', '', 'maxlength="60"')}
-  ${L.sel('consideration_type', 'Consideration', pairs(o.consideration), 'cash')}${L.inp('consideration_amount', 'Consideration (₹)', '', 'type="number" min="0" step="any"')}
-  ${L.inp('instrument_executed_on', 'Transfer deed (SH-4) signed on', '', `type="date" max="${today()}"`)}${L.inp('instrument_received_on', 'Deed received by the company on', '', `type="date" max="${today()}"`)}${statusSel}</div>
-  ${L.inp('approval_details', 'Approval (for example board meeting date)', '', 'maxlength="500"')}<p class="sm mute">We check that the transferor holds enough shares on that date. The total number of shares does not change.</p>`;
- else body = `<div class="fgrid">${L.inp('transaction_date', 'Correction date', today(), `type="date" required max="${today()}"`)}${clsSel}</div>${rows('correction', 3)}${ta('notes', 'Why is the register being corrected?', '', 'rows="2" required maxlength="1000"')}<p class="sm mute">Corrections take effect immediately and are kept in the history.</p>`;
- L.dlg({allotment: 'Record an allotment', transfer: 'Record a share transfer', correction: 'Correct the share register'}[kind], `<form data-p4form="tx" data-kind="${kind}">${body}${btns()}</form>`);
-}
 async function upDlg(lt, lid, dt){
  const d = cur()['/documents' + qs(UI.repo)] || cur()['/documents'];
  const types = d?.doc_types || [];
@@ -481,7 +401,7 @@ document.addEventListener('change', e => {
  const t = e.target; if (!window.P2?.on || !X) return;
  if (t.matches('[data-p4f]')){
   const k = t.dataset.p4f;
-  if (k === 'asof'){ UI.asOf = t.value; } else { UI.repo = {...UI.repo, [k]: t.value}; if (!t.value) delete UI.repo[k]; }
+  UI.repo = {...UI.repo, [k]: t.value}; if (!t.value) delete UI.repo[k];
   X.render(); return;
  }
  if (t.dataset.p4 === 'gen-rec'){ (UI.genRec ||= {})[t.dataset.tpl] = t.value; X.render(); return; }
@@ -509,22 +429,6 @@ async function act(a, t, e){
    else if (act2 === 'file') L.dlg('Record the filing', `<form data-p4form="dev" data-a="file" data-id="${esc(id)}">${L.inp('filing_reference', 'Filing reference (optional)', '', 'maxlength="60"', 'For example the SRN. We record it as you enter it; we do not check it with the MCA.')}${btns('Save')}</form>`);
    else dialogYes(act2 === 'approve' ? 'Approve internally' : 'Withdraw this change', `<p>${act2 === 'approve' ? 'Record that the change has been approved internally (for example by the Board). The board does not change until it is legally effective.' : 'Withdraw this proposed change? It stays in the history.'}</p>`, 'Yes, continue', async () => { await L.api('POST', `${B}/director-events/${id}/${act2}`, {}); await done('Saved.'); });
   }
-  else if (a === 'shtab'){ UI.shtab = t.dataset.t; X.render(); }
-  else if (a === 'asof-clear'){ UI.asOf = ''; X.render(); }
-  else if (a === 'sh-add' || a === 'sh-edit'){ const s = D['/shareholders'], h = id ? D[`/shareholders/${id}`].holder : {};
-   L.dlg(id ? 'Edit contact details' : 'Add a shareholder', `<form data-p4form="${a}" data-id="${esc(id || '')}"><div class="fgrid">${L.inp('shareholder_name', 'Name', h.name, 'required maxlength="150"')}${L.sel('shareholder_type', 'Type', s.options.holder_types.map(x => [x, x[0].toUpperCase() + x.slice(1)]), h.type || 'individual')}
-    ${L.sel('holder_category', 'Category', pairs(s.options.holder_categories), h.category)}${L.inp('email', 'Email', h.email, 'type="email" maxlength="254"')}${L.inp('phone', 'Phone', h.phone, 'maxlength="20"')}</div>${ta('address', 'Address (optional)', h.address, 'rows="2" maxlength="500"')}
-    ${id ? '' : '<p class="sm mute">Shares are added by recording an allotment or a transfer.</p>'}${btns('Save')}</form>`); }
-  else if (a === 'tx') txDlg(t.dataset.t);
-  else if (a === 'txa'){
-   const act2 = t.dataset.a;
-   if (act2 === 'effective') L.dlg('Make effective', `<form data-p4form="txa" data-a="effective" data-id="${esc(id)}">${L.inp('transaction_date', 'Effective date', t.dataset.date <= today() ? t.dataset.date : today(), `type="date" required max="${today()}"`)}<p class="sm mute">Holdings and percentages are recalculated, your requirements are re-checked and filing tasks are created.</p>${btns('Confirm')}</form>`);
-   else dialogYes(act2 === 'approve' ? 'Approve internally' : 'Withdraw', `<p>${act2 === 'approve' ? 'Record internal approval. Holdings do not change until it is effective.' : 'Withdraw this transaction? It stays in the history.'}</p>`, 'Yes, continue', async () => { await L.api('POST', `${B}/share-transactions/${id}/${act2}`, {}); await done('Saved.'); });
-  }
-  else if (a === 'opening') dialogYes('Confirm opening shareholding', '<p>Record the shareholding in your company profile as the starting point of your share register, dated your incorporation date. From then on, holdings change only through allotments and transfers.</p>', 'Confirm', async () => { const r = await L.api('POST', `${B}/share-transactions/opening`, {}); await done('Share register started.', r.event); });
-  else if (a === 'cls'){ const c = id ? D['/shareholders'].classes.find(x => x.id === id) : {};
-   L.dlg(id ? 'Edit share class' : 'Add a share class', `<form data-p4form="cls" data-id="${esc(id || '')}"><div class="fgrid">${L.inp('class_name', 'Name', c.name, 'required maxlength="80"')}${L.sel('class_type', 'Type', [['equity', 'Equity'], ['preference', 'Preference']], c.type || 'equity')}${L.inp('face_value', 'Face value per share (₹)', c.face_value, 'type="number" min="0" step="any"')}
-    ${L.inp('voting_rights', 'Voting rights', c.voting_rights, 'maxlength="300"')}${L.inp('dividend_rights', 'Dividend rights', c.dividend_rights, 'maxlength="300"')}</div>${ta('other_terms', 'Other terms', c.other_terms, 'rows="2" maxlength="1000"')}${btns('Save')}</form>`); }
   else if (a === 'mt-add' || a === 'mt-edit'){
    const o = (D['/meetings'] || D[`/meetings/${X.arg()}`])?.options || (await L.api('GET', `${B}/meetings`)).options, mt = a === 'mt-edit' ? D[`/meetings/${X.arg()}`].meeting : {};
    L.dlg(a === 'mt-add' ? 'Schedule a meeting' : 'Edit meeting', `<form data-p4form="${a}" data-id="${esc(mt.id || '')}"><div class="fgrid">${a === 'mt-add' ? L.sel('meeting_type', 'Type of meeting', pairs(o.types), 'board') : ''}${L.inp('title', 'Title', mt.title || '', 'required maxlength="150"')}
@@ -600,22 +504,6 @@ document.addEventListener('submit', async e => {
   }
   else if (k === 'dir-resign'){ const r = await L.api('POST', `${B}/board/${id}/resign`, {submission_date: d.submission_date, effective_date: d.effective_date, reason: nul(d.reason), confirm: yes(d.confirm)}); close(); await done(r.event ? 'Resignation recorded and effective.' : 'Resignation recorded. Record it as effective on its date.', r.event); }
   else if (k === 'dev'){ await L.api('POST', `${B}/director-events/${id}/${f.dataset.a}`, d); close(); await done('Saved.'); }
-  else if (k === 'sh-add'){ await L.api('POST', `${B}/share-register/holders`, {...d, holder_category: nul(d.holder_category), email: nul(d.email), phone: nul(d.phone), address: nul(d.address)}); close(); await done('Shareholder added.'); }
-  else if (k === 'sh-edit'){ await L.api('PUT', `${B}/share-register/holders/${id}`, {...d, holder_category: nul(d.holder_category), email: nul(d.email), phone: nul(d.phone), address: nul(d.address)}); close(); await done('Saved.'); }
-  else if (k === 'tx'){
-   const kind = f.dataset.kind, body = {transaction_type: kind, transaction_date: d.transaction_date, share_class_id: nul(d.share_class_id), status: d.status || 'effective'};
-   if (kind === 'transfer'){
-    Object.assign(body, {consideration_type: nul(d.consideration_type), consideration_amount: nul(d.consideration_amount), instrument_executed_on: nul(d.instrument_executed_on), instrument_received_on: nul(d.instrument_received_on), approval_details: nul(d.approval_details),
-     parties: [{shareholder_id: d.from, role: 'transferor', quantity: +d.quantity || null}, {shareholder_id: d.to, role: 'transferee', quantity: +d.quantity || null, certificate_reference: nul(d.certificate_reference)}]});
-   } else {
-    body.parties = [0, 1, 2, 3].filter(i => d[`p${i}_holder`]).map(i => ({shareholder_id: d[`p${i}_holder`], role: kind === 'allotment' ? 'allottee' : d[`p${i}_role`], quantity: +d[`p${i}_qty`] || null, certificate_reference: nul(d[`p${i}_cert`])}));
-    if (kind === 'allotment') Object.assign(body, {issue_method: nul(d.issue_method), issue_price: nul(d.issue_price), consideration_type: nul(d.consideration_type), consideration_amount: nul(d.consideration_amount), application_money_received_on: nul(d.application_money_received_on), approval_details: nul(d.approval_details)});
-    else body.notes = d.notes;
-   }
-   const r = await L.api('POST', `${B}/share-transactions`, body); close(); await done(r.event ? 'Recorded and effective.' : 'Recorded. Holdings change when you make it effective.', r.event);
-  }
-  else if (k === 'txa'){ await L.api('POST', `${B}/share-transactions/${id}/${f.dataset.a}`, d); close(); await done('Transaction is now effective.'); }
-  else if (k === 'cls'){ const body = {...d, face_value: nul(d.face_value)}; if (id) await L.api('PUT', `${B}/share-classes/${id}`, body); else await L.api('POST', `${B}/share-classes`, body); close(); await done('Saved.'); }
   else if (k === 'mt-add'){
    const r = await L.api('POST', `${B}/meetings`, {...d, financial_year: nul(d.financial_year), chair_director_id: nul(d.chair_director_id), start_time: nul(d.start_time), end_time: nul(d.end_time), agenda: (d.agenda || '').split('\n').map(x => x.trim()).filter(Boolean).map(title => ({title}))});
    close(); await done('Meeting scheduled.'); location.hash = `meeting/${r.meeting.id}`;

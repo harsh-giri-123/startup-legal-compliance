@@ -241,6 +241,17 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 .acts{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .sech .seg{flex-wrap:wrap}
 @media (max-width:700px){td.num{text-align:left}.p4kv{grid-template-columns:1fr 1fr}.acts{justify-content:flex-start}}
+.ct-nav{margin:4px 0 14px;gap:10px;flex-wrap:wrap}.nowrap{white-space:nowrap}.banner.err{background:var(--redbg)}
+.up{color:var(--grn);font-weight:500}.down{color:var(--red);font-weight:500}
+.toolbar .grow{flex:1 1 auto}.rep{font-size:13px;color:var(--mute);white-space:nowrap}.toolbar label.ct-inline{flex:0 1 auto}
+.ct-types{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.ct-type{display:grid;gap:6px;text-align:left;padding:14px;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line)}
+.ct-type:hover:not([disabled]){border-color:var(--or)}.ct-type[disabled]{opacity:.6;cursor:not-allowed}
+.ct-who{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ct-time{list-style:none;margin:0;padding:0 0 0 18px;border-left:2px solid var(--line)}
+.ct-time li{position:relative;padding:4px 0 16px}.ct-time li::before{content:"";position:absolute;left:-25px;top:9px;width:12px;height:12px;border-radius:50%;background:var(--or)}
+.ct-time details summary{cursor:pointer;min-height:30px}
+@media (max-width:700px){.ct-who{grid-template-columns:1fr}.rep{white-space:normal}}
 </style>
 </head>
 <body>
@@ -262,8 +273,9 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
 <script src="phase2.js?v=93b722359e"></script>
-<script src="phase3.js?v=bc86f3d006"></script>
-<script src="phase4.js?v=305e7a2fe1"></script>
+<script src="phase3.js?v=12064b5546"></script>
+<script src="phase4.js?v=c5de1124c9"></script>
+<script src="captable.js?v=fe64152ee7"></script>
 <script src="app.js?v=7fb4e11540"></script>
 </body>
 </html>

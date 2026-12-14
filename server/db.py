@@ -12,7 +12,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCHEMA = os.path.join(ROOT, "db", "phase2_schema.sql")
 SCHEMA_P3 = os.path.join(ROOT, "db", "phase3_schema.sql")
 SCHEMA_P4 = os.path.join(ROOT, "db", "phase4_schema.sql")
-SCHEMA_VERSION = 3   # 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents)
+SCHEMA_VERSION = 4   # 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents)
+                     # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
 EVIDENCE_V4 = """CREATE TABLE evidence_v4 (
@@ -47,6 +48,9 @@ EVIDENCE_COLS = ("id, company_id, task_id, file_name, file_type, file_size, sha2
 DIRECTOR_COLS = {"phone": "TEXT", "director_category": "TEXT", "executive_status": "TEXT", "is_nominee": "INTEGER",
                  "nominee_of": "TEXT", "din_status": "TEXT", "kyc_status": "TEXT", "kyc_updated_on": "TEXT", "notes": "TEXT"}
 SHAREHOLDER_COLS = {"email": "TEXT", "phone": "TEXT", "address": "TEXT", "holder_category": "TEXT", "is_sample_party": "INTEGER"}
+SHARE_CLASS_COLS = {"class_code": "TEXT", "currency": "TEXT DEFAULT 'INR'", "liquidation_preference": "TEXT", "class_status": "TEXT DEFAULT 'active'"}
+SHARE_PARTY_COLS = {"consideration_amount": "REAL"}
+SNAPSHOT_COLS = {"snapshot_type": "TEXT DEFAULT 'transaction'", "class_totals_json": "TEXT", "requested_by": "TEXT"}
 
 
 def _upgrade_evidence(con):
@@ -124,6 +128,57 @@ def transaction(con: sqlite3.Connection):
         con.execute("COMMIT")
 
 
+def _share_tx_ddl():
+    """The CREATE TABLE statement for share_transactions, read from db/phase4_schema.sql (the single definition)."""
+    with open(SCHEMA_P4, encoding="utf-8") as f:
+        sql = f.read()
+    i = sql.index("CREATE TABLE IF NOT EXISTS share_transactions (")
+    return sql[i:sql.index("\n);", i) + 3]
+
+
+def _upgrade_share_ledger(con):
+    """Share ledger v2: rebuilds a Phase 4 share_transactions table into the v2 layout. Every row is kept. References
+    (SH-001...) are numbered per company in the order the transactions were created; effective transactions get their
+    transaction date as effective date; face value is copied from the class. Runs once (skipped when ref_no exists)."""
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(share_transactions)")}
+    if not cols or "ref_no" in cols:
+        return
+    old_cols = [c for c in ("id", "company_id", "transaction_type", "transaction_date", "share_class_id", "status", "issue_method", "issue_price",
+                            "consideration_type", "consideration_amount", "application_money_received_on", "instrument_executed_on",
+                            "instrument_received_on", "approval_details", "resolution_id", "reference", "notes", "is_sample", "created_by",
+                            "created_at", "updated_at", "effective_at", "effective_by") if c in cols]
+    ddl = _share_tx_ddl().replace("CREATE TABLE IF NOT EXISTS share_transactions (", "CREATE TABLE share_transactions_v2 (")
+    con.execute("PRAGMA foreign_keys = OFF")
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            con.execute(ddl)
+            sel = ", ".join(f"t.{c}" for c in old_cols)
+            con.execute(f"INSERT INTO share_transactions_v2 ({', '.join(old_cols)}, ref_no, effective_date, face_value, premium_per_share) "
+                        f"SELECT {sel}, (SELECT COUNT(*) FROM share_transactions o WHERE o.company_id = t.company_id AND "
+                        f"(o.created_at < t.created_at OR (o.created_at = t.created_at AND o.id <= t.id))), "
+                        f"CASE WHEN t.status = 'effective' THEN t.transaction_date END, c.face_value, "
+                        f"CASE WHEN t.issue_price IS NOT NULL AND c.face_value IS NOT NULL THEN t.issue_price - c.face_value END "
+                        f"FROM share_transactions t LEFT JOIN share_classes c ON c.id = t.share_class_id")
+            n_old = con.execute("SELECT COUNT(*) FROM share_transactions").fetchone()[0]
+            n_new = con.execute("SELECT COUNT(*) FROM share_transactions_v2").fetchone()[0]
+            if n_old != n_new:
+                raise RuntimeError(f"share ledger upgrade copied {n_new} of {n_old} rows")
+            con.execute("DROP TABLE share_transactions")
+            con.execute("ALTER TABLE share_transactions_v2 RENAME TO share_transactions")
+            con.execute("CREATE INDEX IF NOT EXISTS ix_sharetx_company ON share_transactions(company_id, status, transaction_date)")
+            tables = ["share_transactions", "share_transaction_parties", "shareholding_snapshots"]
+            bad = [r for t in tables for r in con.execute(f"PRAGMA foreign_key_check('{t}')").fetchall()]
+            if bad:
+                raise RuntimeError(f"foreign key check failed after the share ledger upgrade: {len(bad)} rows")
+        except BaseException:
+            con.execute("ROLLBACK")
+            raise
+        con.execute("COMMIT")
+    finally:
+        con.execute("PRAGMA foreign_keys = ON")
+
+
 def migrate(path: str, kb) -> None:
     """Create/upgrade the schema and sync the key-only obligation index from the Phase 1 knowledge base."""
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -136,9 +191,11 @@ def migrate(path: str, kb) -> None:
         _upgrade_evidence(con)
         with open(SCHEMA_P4, encoding="utf-8") as f:
             con.executescript(f.read())
+        _upgrade_share_ledger(con)
         with transaction(con):
             # Phase 4: extra director and shareholder details on the existing tables (no second register)
-            for table, extra in (("company_directors", DIRECTOR_COLS), ("company_shareholders", SHAREHOLDER_COLS)):
+            for table, extra in (("company_directors", DIRECTOR_COLS), ("company_shareholders", SHAREHOLDER_COLS), ("share_classes", SHARE_CLASS_COLS),
+                                 ("share_transaction_parties", SHARE_PARTY_COLS), ("shareholding_snapshots", SNAPSHOT_COLS)):
                 have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
                 for col, typ in extra.items():
                     if col not in have:

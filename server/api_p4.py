@@ -61,25 +61,81 @@ def dir_event(h, ctx, cid, eid, action):
     h.json(200, DIR.advance(con, kb, user, c, eid, action, ctx["body"], ctx["ip"]))
 
 
-# ---------------------------------------------------------------- shareholders
+# ---------------------------------------------------------------- shareholders and the share ledger
+# Reads: GET /shareholders (overview), /cap-table, /shareholders/history (timeline), /shareholders/compare, /shareholders/snapshots,
+# /shareholders/reconcile, /shareholders/reports/<kind>.<csv|pdf>, /shareholders/{id}, /share-transactions[?filters], /share-transactions/{id}
+def _date_q(ctx, key):
+    from . import security as S
+    v = _q(ctx, key, 10)
+    if not v:
+        return None
+    e = {}
+    d = S.clean_date(v, key, e)
+    if e:
+        raise S.ValidationError(e)
+    return d
+
+
 @route("GET", f"/api/companies/{ID}/shareholders")
 def sh_dash(h, ctx, cid):
     con, kb, user, c = _args(ctx, cid)
     out = SH.dashboard(con, kb, user, c)
-    if _q(ctx, "as_of", 10):
-        from . import security as S
-        e = {}
-        d = S.clean_date(_q(ctx, "as_of", 10), "as_of", e)
-        if e:
-            raise S.ValidationError(e)
-        out["as_of"] = {"date": d, "register": SH.register(con, c["id"], d)}
+    d = _date_q(ctx, "as_of")
+    if d:
+        out["as_of"] = {"date": d, "register": SH.cap_table(con, c["id"], d)}
     h.json(200, out)
+
+
+@route("GET", f"/api/companies/{ID}/cap-table")
+def cap_table(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, SH.cap_table(ctx["con"], c["id"], _date_q(ctx, "as_of")))
 
 
 @route("GET", f"/api/companies/{ID}/shareholders/history")
 def sh_hist(h, ctx, cid):
     c = _co(ctx, cid)
     h.json(200, {"history": SH.history(ctx["con"], c["id"])})
+
+
+@route("GET", f"/api/companies/{ID}/shareholders/compare")
+def sh_compare(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, SH.compare(ctx["con"], c["id"], _q(ctx, "from", 10), _q(ctx, "to", 10)))
+
+
+@route("GET", f"/api/companies/{ID}/shareholders/snapshots")
+def sh_snaps(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, {"snapshots": SH.snapshots(ctx["con"], c["id"])})
+
+
+@route("POST", f"/api/companies/{ID}/shareholders/snapshots")
+def sh_snap_add(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(201, {"id": SH.take_snapshot(con, user, c, ctx["body"], ctx["ip"])})
+
+
+@route("GET", f"/api/companies/{ID}/shareholders/reconcile")
+def sh_reconcile(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, SH.reconcile(ctx["con"], c["id"]))
+
+
+@route("GET", f"/api/companies/{ID}/shareholders/reports/(cap-table|historical|holdings|transactions|changes|classes)\\.(csv|pdf)")
+def sh_report(h, ctx, cid, kind, fmt):
+    import re
+    from . import db as D
+    from . import share_reports as RP
+    c = _co(ctx, cid)
+    q = {k: _q(ctx, k, 100) for k in ("as_of", "from", "to", "type", "status", "shareholder_id", "search", "date_from", "date_to")}
+    title, meta, heads, rows = RP.build(ctx["con"], c, kind, {k: v for k, v in q.items() if v})
+    body = RP.to_csv(title, meta, heads, rows) if fmt == "csv" else RP.to_pdf(c, title, meta, heads, rows)
+    with D.transaction(ctx["con"]):
+        D.audit(ctx["con"], ctx["user"]["id"], c["id"], "shares.report", "company", c["id"], {"report": kind, "format": fmt}, ctx["ip"])
+    name = (re.sub(r"[^A-Za-z0-9]+", "-", c["company_name"]).strip("-")[:60] or "company") + f"-{kind}.{fmt}"
+    h.send(200, body, "text/csv; charset=utf-8" if fmt == "csv" else "application/pdf",
+           (("Content-Disposition", f'attachment; filename="{name}"'), ("Cache-Control", "no-store")))
 
 
 @route("POST", f"/api/companies/{ID}/share-register/holders")
@@ -90,14 +146,21 @@ def sh_add(h, ctx, cid):
 
 @route("GET", f"/api/companies/{ID}/shareholders/{ID}")
 def sh_get(h, ctx, cid, sid):
-    c = _co(ctx, cid)
-    h.json(200, SH.holder_detail(ctx["con"], c, sid))
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, SH.holder_detail(con, c, sid, user))
 
 
 @route("PUT", f"/api/companies/{ID}/share-register/holders/{ID}")
 def sh_put(h, ctx, cid, sid):
     con, kb, user, c = _args(ctx, cid)
     h.json(200, SH.update_holder(con, user, c, sid, ctx["body"], ctx["ip"]))
+
+
+@route("GET", f"/api/companies/{ID}/share-transactions")
+def tx_list(h, ctx, cid):
+    c = _co(ctx, cid)
+    q = {k: _q(ctx, k, 100) for k in ("search", "type", "status", "shareholder_id", "date_from", "date_to")}
+    h.json(200, {"transactions": SH.transactions(ctx["con"], c["id"], {k: v for k, v in q.items() if v}), "options": SH.options()})
 
 
 @route("POST", f"/api/companies/{ID}/share-transactions")
@@ -110,6 +173,17 @@ def tx_add(h, ctx, cid):
 def tx_opening(h, ctx, cid):
     con, kb, user, c = _args(ctx, cid)
     h.json(201, SH.confirm_opening(con, kb, user, c, ctx["body"], ctx["ip"]))
+
+
+@route("GET", f"/api/companies/{ID}/share-transactions/{ID}")
+def tx_get(h, ctx, cid, tid):
+    h.json(200, SH.tx_detail(*_args(ctx, cid), tid))
+
+
+@route("PUT", f"/api/companies/{ID}/share-transactions/{ID}")
+def tx_put(h, ctx, cid, tid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, SH.update(con, kb, user, c, tid, ctx["body"], ctx["ip"]))
 
 
 @route("POST", f"/api/companies/{ID}/share-transactions/{ID}/{ACT}")

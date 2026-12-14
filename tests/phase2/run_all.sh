@@ -7,4 +7,4 @@ echo "== Phase 1 build + QA";   python3 src/build.py >/dev/null && echo "build Q
 git checkout -- data/legal_obligation_master.xlsx docs/07_validation_report.md 2>/dev/null || true   # timestamp-only noise
 echo "== Phase 2 tests";        (cd tests/phase2 && python3 -W ignore -m unittest test_rules test_scenarios test_coverage test_api -v 2>&1 | tail -n 4)
 echo "== Phase 3 tests";        (cd tests/phase3 && python3 -W ignore -m unittest test_tasks test_notifications test_api3 -v 2>&1 | tail -n 4)
-echo "== Phase 4 tests";        (cd tests/phase4 && python3 -W ignore -m unittest test_governance test_documents_api test_integration -v 2>&1 | tail -n 4)
+echo "== Phase 4 tests";        (cd tests/phase4 && python3 -W ignore -m unittest test_governance test_documents_api test_integration test_cap_table -v 2>&1 | tail -n 4)
