@@ -10,7 +10,6 @@ const AUTH = window.AUTH = {};
 let X = null, cfg = null, cfgP = null, busy = null, err = null;
 
 const ICON = {
- logo: '<path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9 12l2 2 4-4"/>',
  shield: '<path d="M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z"/><path d="M9.5 12.5l2 2 3.5-4"/>',
  mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 7l8.5 6 8.5-6"/>',
  gov: '<path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6"/><path d="M9.5 10.5h5"/>',
@@ -60,7 +59,7 @@ AUTH.isShell = r => r === 'login' || r === 'org-select' || ((r === 'org-start' |
 /* The frame: brand panel (left) and the content card (right). */
 AUTH.page = (r, inner) => `<div class="au">
  <section class="au-brand" aria-label="About ${NAME}">
-  <div class="au-mark"><span class="au-logo">${svg('logo')}</span>${NAME}</div>
+  <div class="au-mark"><img src="branding/logo-white.svg" alt="${NAME}" width="254" height="36"></div>
   <div class="au-hero">
    <h1>Your Business.<span>Legally on Track.</span></h1>
    <p>Manage company compliance, corporate governance and statutory obligations from one place. Stay organised, meet deadlines and maintain control over your company's legal responsibilities.</p>
@@ -77,7 +76,7 @@ AUTH.page = (r, inner) => `<div class="au">
  </section>
  <section class="au-side">
   <div class="au-card ${r === 'login' ? '' : 'wide'}">
-   <div class="au-head"><span class="au-logo">${svg('logo')}</span>${NAME}</div>
+   <div class="au-head"><img src="branding/logo-primary.svg" alt="${NAME}" width="212" height="30"></div>
    <p class="au-mobile">Company compliance and governance</p>
    ${inner}
   </div>
