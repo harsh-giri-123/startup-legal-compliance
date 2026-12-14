@@ -214,22 +214,41 @@ CREATE TABLE IF NOT EXISTS resolutions (
 CREATE INDEX IF NOT EXISTS ix_resolutions ON resolutions(company_id, status);
 
 -- ---------------------------------------------------------------- corporate events (central event log)
+-- Schema v7 layout (db._upgrade_events rebuilds older tables). Lifecycle and processing: server/corporate_events.py;
+-- processing rows, history, subscribers and relationships: db/events_schema.sql.
 CREATE TABLE IF NOT EXISTS corporate_events (
   id                   TEXT PRIMARY KEY,
   company_id           TEXT NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
-  event_type           TEXT NOT NULL,
-  event_date           TEXT NOT NULL,
-  event_status         TEXT NOT NULL DEFAULT 'processed' CHECK (event_status IN ('processed','reversed')),
-  related_record_type  TEXT NOT NULL,
+  ref_no               INTEGER NOT NULL,          -- per company; shown as EV-00001
+  event_type           TEXT NOT NULL,             -- server/event_registry.py
+  event_category       TEXT NOT NULL,
+  source_module        TEXT NOT NULL,
+  event_date           TEXT NOT NULL,             -- when it happened (or was recorded, for a proposal)
+  effective_date       TEXT,                      -- when it took legal effect (NULL while not effective)
+  status               TEXT NOT NULL DEFAULT 'published' CHECK (status IN
+                         ('draft','pending_confirmation','confirmed','published','processing','partially_processed','processed',
+                          'failed','cancelled','reversed')),
+  legal_effectiveness_status TEXT NOT NULL DEFAULT 'not_applicable' CHECK (legal_effectiveness_status IN
+                         ('effective','not_effective','pending_review','not_applicable')),
+  priority             TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high','critical')),
+  related_record_type  TEXT NOT NULL,             -- the source record
   related_record_id    TEXT NOT NULL,
   summary              TEXT NOT NULL,
+  description          TEXT,
   payload_json         TEXT,
-  outcome_json         TEXT,            -- reassessment version, tasks created/updated
-  dedupe_key           TEXT NOT NULL,
+  outcome_json         TEXT,                      -- subscriber results (reassessment version, tasks created/updated, ...)
+  dedupe_key           TEXT NOT NULL,             -- idempotency key
+  correction_of_id     TEXT REFERENCES corporate_events(id) ON DELETE SET NULL,   -- this event reverses/corrects that one
   is_sample            INTEGER NOT NULL DEFAULT 0 CHECK (is_sample IN (0,1)),
   created_by           TEXT REFERENCES users(id) ON DELETE SET NULL,
+  confirmed_by         TEXT REFERENCES users(id) ON DELETE SET NULL,
+  confirmed_at         TEXT,
+  published_at         TEXT,
+  processed_at         TEXT,
   created_at           TEXT NOT NULL,
-  UNIQUE (company_id, dedupe_key)
+  updated_at           TEXT NOT NULL,
+  UNIQUE (company_id, dedupe_key),
+  UNIQUE (company_id, ref_no)
 );
 CREATE INDEX IF NOT EXISTS ix_corpevents ON corporate_events(company_id, event_date);
 

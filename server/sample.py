@@ -265,6 +265,7 @@ GOVERNANCE = {
                                     ("Review compliance status", None)]},
         "transfer": {"date": "2026-08-10", "from": "Aarav Mehta (sample)", "to": "Example Angel Investor (sample)", "quantity": 1000,
                      "executed": "2026-08-01", "received": "2026-08-03", "amount": 250000, "certificate": "SC-004"},
+        "proposed_appointment": {"name": "Kavya Rao (sample)", "designation": "Independent Director", "days_ahead": 21},
         "upcoming": {"title": "Board meeting – Q4 review (sample)", "days_ahead": 12, "start": "10:30", "venue": "Video conference",
                      "mode": "video", "agenda": ["Review quarterly management accounts", "Plan the next funding round", "Any other business"]},
     }
@@ -388,5 +389,17 @@ def _simulate_governance(con, kb, db_path, cid, user_id, s, today):
                                                   "title": "Adopt the quarterly management accounts (sample draft)",
                                                   "content": "RESOLVED THAT the management accounts for the quarter be and are hereby noted. (Fictional sample draft.)"},
                          sample=True)
+    # a proposed appointment, waiting to take effect: shows an event awaiting confirmation (Directors > Changes in progress)
+    pa = g.get("proposed_appointment")
+    if pa:
+        on = (today + dt.timedelta(days=pa["days_ahead"])).isoformat()
+        f = {"full_name": pa["name"], "designation": pa["designation"], "director_category": "independent", "executive_status": "non_executive"}
+        evid = D.new_id()
+        con.execute("INSERT INTO director_events(id, company_id, director_id, event_type, status, proposed_name, details_json, effective_date, "
+                    "designation, is_sample, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (evid, cid, None, "appointment", "proposed", pa["name"], D.jdump(f), on, pa["designation"], 1, user_id, D.now(), D.now()))
+        CE.process(con, kb, user, company, "director_appointed", "director_event", evid, on, f"{pa['name']} proposed as {pa['designation']}",
+                   sample=True, stage="pending",
+                   description="Proposed appointment (sample): the board does not change until it is recorded as legally effective.")
     A.run(con, kb, cid, user_id, "sample", "Sample governance records loaded", as_of=today)
     T.sync(con, kb, cid, user_id, as_of=today, reason="Sample governance records loaded")

@@ -208,9 +208,10 @@ def add(con, kb, user, company, data, ip=None):
                         "designation, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                         (evid, company["id"], None, "appointment", "proposed", f["full_name"], D.jdump(f), date, f["designation"],
                          user["id"], D.now(), D.now()))
-            CE.process(con, kb, user, company, "director_appointment_proposed", "director_event", evid, date,
-                       f"{f['full_name']} proposed as {f['designation']}", ip=ip)
-            return {"event_id": evid}
+            pend = CE.process(con, kb, user, company, "director_appointed", "director_event", evid, date,
+                              f"{f['full_name']} proposed as {f['designation']}", ip=ip, stage="pending",
+                              description="Proposed appointment: the board does not change until it is recorded as legally effective.")
+            return {"event_id": evid, "pending_event": pend}
         did = _insert_director(con, company, f, date)
         evid = _insert_event(con, company, user, did, "appointment", "effective", effective_date=date, designation=f["designation"])
         out = CE.process(con, kb, user, company, "director_appointed", "director_event", evid, date,
@@ -282,10 +283,15 @@ def resign(con, kb, user, company, did, data, ip=None):
                              resolution_id=rid)
         T.history(con, company["id"], None, user["id"], "director.resignation_received", None, eff, f"{d['full_name']}: resignation received {sub}",
                   {"director_event": evid})
-        out = None
+        out = pend = None
         if eff <= _today().isoformat() and data.get("confirm") in (True, "true", "yes", 1):
             out = _make_effective(con, kb, user, company, _event(con, company, evid), ip)
-    return {"event_id": evid, "event": out}
+        else:   # waits for its effective date: a pending event, confirmed when the resignation is recorded as effective
+            pend = CE.process(con, kb, user, company, "director_resigned", "director_event", evid, eff,
+                              f"{d['full_name']}: resignation received {sub}, effective {eff}", ip=ip, stage="pending",
+                              links=[("director", did, "director", d["full_name"])] + ([("resolution", rid, "approved_by", None)] if rid else []),
+                              description=reason)
+    return {"event_id": evid, "event": out, "pending_event": pend}
 
 
 def _make_effective(con, kb, user, company, ev, ip=None, date=None):
@@ -322,8 +328,11 @@ def advance(con, kb, user, company, event_id, action, data, ip=None):
             con.execute("UPDATE director_events SET status = 'approved', resolution_id = COALESCE(?, resolution_id), updated_at = ? WHERE id = ?",
                         (rid, D.now(), ev["id"]))
             name = ev["proposed_name"] or (D.row(con, "SELECT full_name FROM company_directors WHERE id = ?", (ev["director_id"],)) or {}).get("full_name")
-            CE.process(con, kb, user, company, "director_appointment_approved", "director_event", ev["id"], _today().isoformat(),
-                       f"{EVENT_TYPE[ev['event_type']]} of {name} approved internally", ip=ip)
+            res = D.row(con, "SELECT id, title, meeting_id FROM resolutions WHERE id = ?", (rid,)) if rid else None
+            CE.annotate_record(con, user, company, "director_event", ev["id"], "approved_internally",
+                               f"{EVENT_TYPE[ev['event_type']]} of {name} approved internally" + (f" ({res['title']})" if res else ""),
+                               links=([("resolution", res["id"], "approved_by", res["title"])] if res else [])
+                               + ([("meeting", res["meeting_id"], "approved_at", None)] if res and res["meeting_id"] else []))
         elif action == "effective":
             if ev["status"] not in ("proposed", "approved"):
                 raise S.ValidationError({"status": "This change is already effective or withdrawn."})
@@ -350,8 +359,9 @@ def advance(con, kb, user, company, event_id, action, data, ip=None):
             if ev["status"] not in ("proposed", "approved"):
                 raise S.ValidationError({"status": "Only a change that is not yet effective can be withdrawn."})
             con.execute("UPDATE director_events SET status = 'withdrawn', updated_at = ? WHERE id = ?", (D.now(), ev["id"]))
-            T.history(con, company["id"], None, user["id"], "director.change_withdrawn", ev["status"], "withdrawn",
-                      S.clean_text(data.get("reason"), "reason", {}, max_len=300) or "Withdrawn", {"director_event": ev["id"]})
+            why = S.clean_text(data.get("reason"), "reason", {}, max_len=300) or "Withdrawn"
+            T.history(con, company["id"], None, user["id"], "director.change_withdrawn", ev["status"], "withdrawn", why, {"director_event": ev["id"]})
+            CE.cancel_for_record(con, user, company, "director_event", ev["id"], f"Withdrawn in the Directors module: {why}", ip=ip)
         else:
             raise S.ValidationError({"action": "Unknown action."})
         D.audit(con, user["id"], company["id"], f"director_event.{action}", "director_event", ev["id"], None, ip)

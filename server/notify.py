@@ -17,10 +17,10 @@ from . import db as D
 from . import security as S
 
 DEFAULTS = {"deadline_reminders": 1, "reminder_days": "30,15,7,3,1", "overdue_reminders": 1, "task_assignment": 1,
-            "task_updates": 1, "legal_changes": 1, "email_enabled": 0, "due_soon_days": 30}
+            "task_updates": 1, "legal_changes": 1, "corporate_events": 1, "email_enabled": 0, "due_soon_days": 30}
 TYPE_PREF = {"deadline_reminder": "deadline_reminders", "overdue": "overdue_reminders", "task_assigned": "task_assignment",
              "task_generated": "task_updates", "task_status": "task_updates", "task_completed": "task_updates",
-             "legal_change": "legal_changes"}
+             "legal_change": "legal_changes", "corporate_event": "corporate_events"}
 OPEN = ("not_started", "in_progress", "waiting_for_documents", "ready_for_review")
 
 
@@ -36,7 +36,7 @@ def prefs(con, user_id):
 
 def save_prefs(con, user, data):
     e, out = {}, {}
-    for k in ("deadline_reminders", "overdue_reminders", "task_assignment", "task_updates", "legal_changes", "email_enabled"):
+    for k in ("deadline_reminders", "overdue_reminders", "task_assignment", "task_updates", "legal_changes", "corporate_events", "email_enabled"):
         if k in data:
             v = S.clean_bool(data.get(k), k, e)
             out[k] = 1 if v else 0
@@ -59,13 +59,13 @@ def save_prefs(con, user, data):
     cur.update(out)
     with D.transaction(con):
         con.execute("INSERT INTO notification_preferences(user_id, deadline_reminders, reminder_days, overdue_reminders, task_assignment, "
-                    "task_updates, legal_changes, email_enabled, due_soon_days, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?) "
+                    "task_updates, legal_changes, corporate_events, email_enabled, due_soon_days, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(user_id) DO UPDATE SET deadline_reminders=excluded.deadline_reminders, reminder_days=excluded.reminder_days, "
                     "overdue_reminders=excluded.overdue_reminders, task_assignment=excluded.task_assignment, task_updates=excluded.task_updates, "
-                    "legal_changes=excluded.legal_changes, email_enabled=excluded.email_enabled, due_soon_days=excluded.due_soon_days, "
+                    "legal_changes=excluded.legal_changes, corporate_events=excluded.corporate_events, email_enabled=excluded.email_enabled, due_soon_days=excluded.due_soon_days, "
                     "updated_at=excluded.updated_at",
                     (user["id"], cur["deadline_reminders"], cur["reminder_days"], cur["overdue_reminders"], cur["task_assignment"],
-                     cur["task_updates"], cur["legal_changes"], cur["email_enabled"], cur["due_soon_days"], D.now()))
+                     cur["task_updates"], cur["legal_changes"], cur["corporate_events"], cur["email_enabled"], cur["due_soon_days"], D.now()))
         D.audit(con, user["id"], None, "notifications.preferences", "user", user["id"], out)
     return {**prefs(con, user["id"]), "email_available": email_channel().configured}
 

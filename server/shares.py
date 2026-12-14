@@ -543,6 +543,8 @@ def _insert_holder(con, user, company, f, ip=None, sample=False):
     sid = ST._insert(con, "company_shareholders", {**f, "company_id": company["id"], "status": "active", "number_of_shares": 0,
                                                    "shareholding_percentage": 0, "is_sample_party": 1 if sample else 0})
     D.audit(con, user["id"] if user else None, company["id"], "shareholder.added", "shareholder", sid, {"name": f["shareholder_name"]}, ip)
+    CE.process(con, None, user, company, "shareholder_added", "shareholder", sid, _today().isoformat(),
+               f"{f['shareholder_name']} added as a shareholder (no shares until a transaction takes effect)", ip=ip, sample=sample)
     return sid
 
 
@@ -949,9 +951,15 @@ def _make_effective(con, kb, user, company, tx_id, effective_date=None, ip=None,
     _snapshot(con, cid, eff, tx_id, "initial" if t["transaction_type"] in ("opening_balance", "initial_allotment") else "transaction",
               user["id"] if user else None)
     row = _tx_rows(con, cid, "AND id = ?", (tx_id,))[0]
+    corrects = None
+    if t["transaction_type"] == "reversal" and t["reverses_id"]:   # the reversal event corrects the original's event
+        orig = CE.event_for(con, cid, "share_transaction", t["reverses_id"], statuses=CE.ACTIVE)
+        corrects = orig["id"] if orig and orig["status"] != "pending_confirmation" else None
     return CE.process(con, kb, user, company, EVENT_OF[t["transaction_type"]], "share_transaction", tx_id, eff,
                       f"{row['ref']} {row['type_label']}: {row['summary']}",
-                      payload={"ref": row["ref"], "quantity": row["quantity"], "class": row["class"]}, ip=ip, sample=sample)
+                      payload={"ref": row["ref"], "quantity": row["quantity"], "class": row["class"]}, ip=ip, sample=sample,
+                      correction_of=corrects,
+                      links=[("share_transaction", t["reverses_id"], "reverses", None)] if t["reverses_id"] else ())
 
 
 FLOW = {"submit": ({"draft"}, "proposed"), "approve": ({"proposed"}, "approved"), "effective": ({"proposed", "approved"}, "effective"),

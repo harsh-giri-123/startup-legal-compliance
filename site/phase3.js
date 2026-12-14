@@ -353,7 +353,7 @@ function settingsExtra(){
  return `<section class="sec card" id="notif-settings"><div class="sech"><h2>Notifications</h2></div>
   ${p ? `<form data-p3form="prefs">${box('deadline_reminders', 'Deadline reminders')}${L.inp('reminder_days', 'Remind me this many days before a deadline', p.reminder_days_list.join(', '), 'maxlength="40"', 'Comma-separated, for example 30, 15, 7, 3, 1. You get one reminder per threshold.')}
    ${L.inp('due_soon_days', '“Due soon” means within this many days', p.due_soon_days, 'type="number" min="1" max="180"')}
-   ${box('overdue_reminders', 'Overdue alerts', '(once when a task becomes overdue, and once more after 30 days)')}${box('task_assignment', 'When a task is assigned to me')}${box('task_updates', 'When a task I am responsible for changes')}${box('legal_changes', 'When a change in the law or my company changes my tasks')}
+   ${box('overdue_reminders', 'Overdue alerts', '(once when a task becomes overdue, and once more after 30 days)')}${box('task_assignment', 'When a task is assigned to me')}${box('task_updates', 'When a task I am responsible for changes')}${box('legal_changes', 'When a change in the law or my company changes my tasks')}${box('corporate_events', 'Corporate events (director changes, share allotments and transfers, meetings, resolutions)')}
    <label class="chk"><input type="checkbox" name="email_enabled" value="1" ${p.email_enabled ? 'checked' : ''} ${p.email_available ? '' : 'disabled'}> <span>Also send these by email${p.email_available ? '' : '<small class="mute"> (email delivery is not set up on this server yet; notifications appear here in the app)</small>'}</span></label>
    <div class="ferr"></div><button class="btn pri">Save notification settings</button></form>` : loading}</section>
  ${c ? `<section class="sec card"><div class="sech"><h2>Team access · ${esc(c.name)}</h2></div>
@@ -508,7 +508,7 @@ document.addEventListener('submit', async e => {
   }
   else if (k === 'prefs'){
    const body = {reminder_days: d.reminder_days, due_soon_days: d.due_soon_days};
-   for (const b of ['deadline_reminders', 'overdue_reminders', 'task_assignment', 'task_updates', 'legal_changes', 'email_enabled']) body[b] = (d[b] || []).length > 0;
+   for (const b of ['deadline_reminders', 'overdue_reminders', 'task_assignment', 'task_updates', 'legal_changes', 'corporate_events', 'email_enabled']) body[b] = (d[b] || []).length > 0;
    if (!N.prefs.email_available) delete body.email_enabled;
    N.prefs = {...N.prefs, ...await L.api('PUT', '/api/notifications/preferences', body)};
    for (const cid of Object.keys(C)) invalidate(cid);

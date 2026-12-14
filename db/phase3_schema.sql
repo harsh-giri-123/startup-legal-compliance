@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS notifications (
   user_id            TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   task_id            TEXT REFERENCES compliance_tasks(id) ON DELETE CASCADE,
   notification_type  TEXT NOT NULL CHECK (notification_type IN
-                       ('deadline_reminder','overdue','task_generated','task_assigned','task_status','task_completed','legal_change')),
+                       ('deadline_reminder','overdue','task_generated','task_assigned','task_status','task_completed','legal_change','corporate_event')),
   title              TEXT NOT NULL,
   message            TEXT NOT NULL,
   dedupe_key         TEXT NOT NULL,
@@ -142,6 +142,7 @@ CREATE TABLE IF NOT EXISTS notification_preferences (
   task_assignment    INTEGER NOT NULL DEFAULT 1,
   task_updates       INTEGER NOT NULL DEFAULT 1,
   legal_changes      INTEGER NOT NULL DEFAULT 1,
+  corporate_events   INTEGER NOT NULL DEFAULT 1,
   email_enabled      INTEGER NOT NULL DEFAULT 0,
   due_soon_days      INTEGER NOT NULL DEFAULT 30,
   updated_at         TEXT NOT NULL
