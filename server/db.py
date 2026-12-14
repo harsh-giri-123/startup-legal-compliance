@@ -15,7 +15,8 @@ SCHEMA_P3 = os.path.join(ROOT, "db", "phase3_schema.sql")
 SCHEMA_P4 = os.path.join(ROOT, "db", "phase4_schema.sql")
 SCHEMA_TENANCY = os.path.join(ROOT, "db", "tenancy_schema.sql")
 SCHEMA_DOCGEN = os.path.join(ROOT, "db", "docgen_schema.sql")
-SCHEMA_VERSION = 6   # 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
+SCHEMA_RELEASES = os.path.join(ROOT, "db", "release_schema.sql")
+SCHEMA_VERSION = 7   # 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
                      # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
@@ -379,6 +380,8 @@ def migrate(path: str, kb) -> None:
             con.executescript(f.read())
         _upgrade_tenancy(con)
         _upgrade_docgen(con)
+        with open(SCHEMA_RELEASES, encoding="utf-8") as f:     # v7: new tables only; nothing existing is touched
+            con.executescript(f.read())
         with transaction(con):
             for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS)):
                 have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
@@ -392,6 +395,8 @@ def migrate(path: str, kb) -> None:
             _seed_rbac(con)
             from . import doc_templates as TPL
             TPL.seed_builtin(con, path)
+            from . import releases as REL
+            REL.seed_history(con)
             for v in range(1, SCHEMA_VERSION + 1):
                 if not con.execute("SELECT 1 FROM schema_migrations WHERE version = ?", (v,)).fetchone():
                     con.execute("INSERT INTO schema_migrations(version, applied_at) VALUES (?, ?)", (v, now()))

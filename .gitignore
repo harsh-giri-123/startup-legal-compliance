@@ -14,3 +14,6 @@ deploy/backups/
 # local manual-testing credentials: never committed
 test-credentials.local.md
 *.local.md
+
+# deploy-time build metadata (written per server; see docs/releases)
+build-info.json
