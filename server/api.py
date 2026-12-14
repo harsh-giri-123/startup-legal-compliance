@@ -140,6 +140,33 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     app: App = None
 
+    # ------------------------------------------------------------ request framing
+    # Behind a reverse proxy one keep-alive connection carries requests from many people. A request body that is not
+    # read (an early 401/403/404/413/415, a GET with a body) would be parsed as the NEXT request on that connection,
+    # letting someone smuggle a request whose response is delivered to another user. So: chunked bodies are refused,
+    # and any response sent before the whole body was read closes the connection.
+    def parse_request(self):
+        self._body_read = False
+        if not super().parse_request():
+            return False
+        if self.headers.get("Transfer-Encoding"):
+            self.close_connection = True
+            self.json(411, {"error": "Send the request with a Content-Length."})
+            return False
+        return True
+
+    def _unread_body(self):
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            return True
+        return n != 0 and not self._body_read
+
+    def _read(self, n):
+        data = self.rfile.read(n)
+        self._body_read = len(data) == n
+        return data
+
     def log_message(self, fmt, *args):   # keep stdout readable under pm2; no query strings / bodies logged
         if os.environ.get("LOT_ACCESS_LOG"):
             super().log_message(fmt, *args)
@@ -167,6 +194,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        if getattr(self, "_body_read", True) is False and self._unread_body():
+            self.send_header("Connection", "close")          # also sets close_connection: unread bytes never become a request
         self._security_headers()
         for k, v in extra_headers:
             self.send_header(k, v)
@@ -183,11 +212,12 @@ class Handler(BaseHTTPRequestHandler):
         if n > MAX_BODY:
             raise HttpError(413, "Request too large.")
         if n == 0:
+            self._body_read = True
             return {}
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             raise HttpError(415, "Send JSON.")
         try:
-            data = json.loads(self.rfile.read(n).decode("utf-8"))
+            data = json.loads(self._read(n).decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             raise HttpError(400, "Malformed JSON.") from None
         if not isinstance(data, dict):
@@ -200,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
             raise HttpError(413, "Request too large.")
         if not (self.headers.get("Content-Type") or "").startswith("application/x-www-form-urlencoded"):
             raise HttpError(415, "Send a form.")
-        return self.rfile.read(n)
+        return self._read(n)
 
     def raw_body(self, limit):
         """Binary upload body (evidence). Size is checked before reading."""
@@ -216,6 +246,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not chunk:
                         break
                     left -= len(chunk)
+                self._body_read = left == 0
             else:
                 self.close_connection = True
             raise HttpError(413, f"Files can be up to {limit // (1024 * 1024)} MB.")
@@ -223,7 +254,7 @@ class Handler(BaseHTTPRequestHandler):
             raise S.ValidationError({"file": "The file is empty."})
         if not (self.headers.get("Content-Type") or "").startswith("application/octet-stream"):
             raise HttpError(415, "Send the file as application/octet-stream.")
-        return self.rfile.read(n)
+        return self._read(n)
 
     def cookie_token(self):
         for part in (self.headers.get("Cookie") or "").split(";"):
