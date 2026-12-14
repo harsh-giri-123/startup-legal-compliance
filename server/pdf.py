@@ -30,26 +30,6 @@ def _brand_mark(top=PAGE_H - 20, size=13.0, font=8.5) -> str:
             + f"0.078 0.145 0.122 rg BT /F2 {font} Tf {x0 + size + 5:.2f} {top - size / 2 - font * 0.36:.2f} Td ({_NAME}) Tj ET\nQ\n")
 
 
-# The Legally on Track symbol (src/brand/build_brand.py, 48-unit grid, y down), drawn as vector shapes in the
-# top-right corner of every page with the name beside it. Frame: forest green; steps: primary green.
-_FRAME = [(0, 0), (29, 0), (29, 13), (13, 13), (13, 29), (0, 29)]
-_STEPS = [(35, 0), (48, 0), (48, 48), (0, 48), (0, 35), (19, 35), (19, 19), (35, 19)]
-_NAME = "Legally on Track"
-_NAME_W = 7892  # Helvetica-Bold advance widths of _NAME, in 1/1000 em
-
-
-def _brand_mark(top=PAGE_H - 20, size=13.0, font=8.5) -> str:
-    text_w = _NAME_W * font / 1000
-    x0 = PAGE_W - MARGIN - text_w - 5 - size
-    k = size / 48
-
-    def poly(pts, rgb):
-        ops = " ".join(f"{x0 + x * k:.2f} {top - y * k:.2f} {'m' if i == 0 else 'l'}" for i, (x, y) in enumerate(pts))
-        return f"{rgb} rg {ops} h f\n"
-    return ("q\n" + poly(_FRAME, "0.024 0.239 0.204") + poly(_STEPS, "0.031 0.486 0.376")
-            + f"0.078 0.145 0.122 rg BT /F2 {font} Tf {x0 + size + 5:.2f} {top - size / 2 - font * 0.36:.2f} Td ({_NAME}) Tj ET\nQ\n")
-
-
 def _esc(s: str) -> str:
     for a, b in REPL.items():
         s = s.replace(a, b)
