@@ -232,7 +232,7 @@ def main():
 
     # ---------------------------------------------------------------- 10. removal (temporary user, deleted afterwards)
     X = "removal"
-    tmp = "temp.removal@test.local"
+    tmp = f"temp.removal.{secrets.token_hex(4)}@test.local"     # unique per run: an email stays bound to its first Keycloak id
     tpw = S.password()
     kid = S.kc_user(tmp, "Temporary", "Removal", tpw)
     try:
@@ -261,8 +261,8 @@ def main():
     code = status(em, "PUT", co("zenith") + f"/tasks/{ztask['id']}/status", {"status": "not_started"})
     em.csrf = saved
     check(X, "state-changing call without the CSRF token is refused", code == 403, str(code))
-    code = status(anon, "GET", co("zenith") + dl)
-    check(X, "document download without a session is refused", code == 401, str(code))
+    code, body = anon.api("GET", co("zenith") + dl)
+    check(X, "document download without a session is refused", code == 401, f"{code} {str(body)[:200]}")
 
     # ---------------------------------------------------------------- 12. dashboard data per role (what the page renders comes from these)
     X = "dashboard"
