@@ -56,6 +56,7 @@ flowchart LR
 | 10 | Security testing report | [07_security_test_report.md](07_security_test_report.md) |
 | 11 | Database migration report | [01_database_schema_and_migration.md](01_database_schema_and_migration.md#migration-report-v4--v5) |
 | 12 | Known limitations | [08_known_limitations.md](08_known_limitations.md) |
+| — | Manual-testing tenants and users (local only) | [09_manual_test_tenants.md](09_manual_test_tenants.md) |
 
 ## Where things are
 
