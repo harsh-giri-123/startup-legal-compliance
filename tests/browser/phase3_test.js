@@ -37,11 +37,13 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  // ---- dashboard (Part 4)
  ok(await until(() => text().includes('What Needs Your Attention') && text().includes('Compliance progress')), 'dashboard loads');
  ok(q('#main .demo') || q('.banner.demo'), 'demo banner shown for sample company');
- const cards = qa('.sum4 .stat'); ok(cards.length === 4 && /need|needs action/.test(cards[0].innerText) && /due in the next 30 days/.test(cards[1].innerText) && /overdue/.test(cards[2].innerText) && /completed/.test(cards[3].innerText), 'four summary cards');
+ const cards = qa('.sum4 .stat'); ok(cards.length === 4 && /need action/i.test(cards[0].innerText) && /due in the next 30 days/i.test(cards[1].innerText) && /overdue/i.test(cards[2].innerText) && /completed/i.test(cards[3].innerText), 'four summary cards');
  ok(!!q('[role=progressbar]') && text().includes('How we calculate this'), 'progress indicator with its method');
- const att = qa('.sec.card')[1]?.querySelectorAll('li.row') || [];
+ const att = qa('#attn tbody tr');
  ok(att.length >= 1 && att.length <= 5, `attention list has 1-5 tasks (${att.length})`);
  ok([...att].every(li => li.innerText.includes('View Details')) && [...att].some(li => li.innerText.includes('Update Status')), 'View Details / Update Status actions');
+ ok(['Obligation', 'Category', 'Due date', 'Assigned to', 'Status', 'Priority'].every(h => qa('#attn th').some(th => th.textContent === h)), 'obligations table columns');
+ ok(text().includes('Compliance Overview') && /DEMO ENVIRONMENT/.test(q('.banner.demo').innerText), 'Compliance Overview heading and demo environment indicator');
  ok(['Upcoming Deadlines', 'Recently Completed', 'Overdue', 'Quick Access to Documents', 'View All Compliance Tasks'].every(s => text().includes(s)), 'dashboard sections');
  ok(!RAW.test(text()), 'dashboard shows no internal identifiers' + leak());
  const catSel = q('.filters select[data-p3f=category]'); catSel.value = 'annual'; catSel.dispatchEvent(new Event('change', {bubbles: true}));
@@ -143,7 +145,7 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  fm = q('form[data-p3form=prefs]'); setv(fm, 'reminder_days', '0, 500'); fm.requestSubmit();
  ok(await until(() => fm.querySelector('.ferr').textContent.includes('between 1 and 180')), 'invalid reminder days rejected');
  await go('home');
- ok(await until(() => text().includes('due in the next 14 days')), 'due-soon window follows the preference');
+ ok(await until(() => /due in the next 14 days/i.test(text())), 'due-soon window follows the preference');
 
  // ---- Alpha: simulated completions
  const cs = q('#cosel'); cs.value = alpha; cs.dispatchEvent(new Event('change', {bubbles: true}));

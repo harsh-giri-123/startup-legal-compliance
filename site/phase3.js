@@ -122,20 +122,23 @@ VIEWS.home = () => {
  const d = cur(), o = opts(c);
  const dash = need(d, 'dash', JSON.stringify(F.dash), `/api/companies/${c.id}/dashboard${qs(F.dash)}`);
  const docs = need(d, 'docs', 'd', `/api/companies/${c.id}/evidence`);
- const head = `<h1>Your Company, Legally on Track</h1><p class="lede">What your company needs to do under the Companies Act, and when.</p>${filterBar('dash', o, true)}`;
- if (!dash) return head + loading;
+ const fy = F.dash.financial_year ? `FY ${F.dash.financial_year}` : 'All financial years';
+ const head = `<div class="dhead"><div><h1>Compliance Overview</h1><p class="lede">Monitor statutory obligations, upcoming deadlines and your company's compliance status.</p>
+  <p class="dctx"><span><span class="mute">Company</span> <b>${esc(c.name)}</b></span><span><span class="mute">Financial year</span> <b>${esc(fy)}</b></span></p></div>
+  <a class="btn pri sm" href="#compliance">View All Compliance Tasks</a></div>${filterBar('dash', o, true)}`;
+ if (!dash) return `<div class="dash">${head + loading}</div>`;
  const k = dash.counts, p = dash.progress, w = dash.due_soon_days;
- const card = (cls, icon, n, label, href) => `<a class="card stat ${cls}" href="${href}"><span class="ic">${X.ic(icon)}</span><div><b>${n}</b><span>${esc(label)}</span></div></a>`;
- return head + `
- <div class="sum sum4">${card('t-or', 'alert', k.action_required, k.action_required === 1 ? 'needs action' : 'need action', '#compliance')}
-  ${card('t-ne', 'cal', k.due_soon, `due in the next ${w} days`, '#calendar')}${card('t-red', 'clock', k.overdue, 'overdue', '#compliance" data-p3="goto-list" data-status="overdue')}
-  ${card('t-gr', 'check', k.completed, 'completed', '#compliance" data-p3="goto-list" data-status="completed')}</div>
- <section class="sec card progress"><div class="sech"><h2>Compliance progress</h2><b class="pct">${p.percent}%</b></div>
+ const kpi = (cls, label, n, hint, href) => `<a class="card stat kpi ${cls}${n ? '' : ' zero'}" href="${href}"><span class="kl">${esc(label)}</span><b>${n}</b><span class="ks">${esc(hint)}</span></a>`;
+ return `<div class="dash">${head}
+ <div class="sum sum4">${kpi('t-or', 'Need action', k.action_required, 'Overdue, due soon, to confirm or needing input', '#compliance')}
+  ${kpi('t-ne', 'Due soon', k.due_soon, `Due in the next ${w} days`, '#calendar')}${kpi('t-red', 'Overdue', k.overdue, 'Past the due date, not yet done', '#compliance" data-p3="goto-list" data-status="overdue')}
+  ${kpi('t-gr', 'Completed', k.completed, 'Marked done by your team', '#compliance" data-p3="goto-list" data-status="completed')}</div>
+ <section class="sec card progress"><div class="pgrid"><h2>Compliance progress</h2><b class="pct">${p.percent}%</b>
   <div class="bar" role="progressbar" aria-valuenow="${p.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Compliance progress"><i style="width:${p.percent}%"></i></div>
-  <p class="sm mute">${p.completed} of ${p.relevant} tasks done for this financial year.</p>
+  <p class="sm mute pcnt"><b>${p.completed}</b> completed of <b>${p.relevant}</b> tasks for this financial year</p></div>
   <details class="sm"><summary>How we calculate this</summary><p class="mute">${esc(p.method)} Completion is what your team reports; it is not a verification or a government filing confirmation.</p></details></section>
- <section class="sec card"><div class="sech"><h2>What Needs Your Attention</h2><a class="sm" href="#compliance">View all</a></div>
-  ${taskList(dash.attention, 'Nothing needs your attention right now.', {update: true})}</section>
+ <section class="sec card attn" id="attn"><div class="sech"><h2>Outstanding obligations</h2><span class="sm mute">What Needs Your Attention · ${dash.attention.length} shown</span><a class="sm" href="#compliance">View all</a></div>
+  ${obTable(dash.attention, 'Nothing needs your attention right now.')}</section>
  <div class="grid2 sec">
   <section class="card"><div class="sech"><h2>Upcoming Deadlines</h2><a class="sm" href="#calendar">Calendar</a></div>${taskList(dash.upcoming, 'No dated deadlines ahead.')}</section>
   <section class="card"><div class="sech"><h2>Overdue</h2></div>${taskList(dash.overdue, 'Nothing is overdue.')}</section>
@@ -143,9 +146,22 @@ VIEWS.home = () => {
   <section class="card"><div class="sech"><h2>Quick Access to Documents</h2><a class="sm" href="#my-documents">All documents</a></div>
    ${docs === undefined ? loading : docs?.documents.length ? `<ul class="list">${docs.documents.slice(0, 5).map(docRow).join('')}</ul>` : '<p class="empty">No documents uploaded yet. Add them from a task.</p>'}</section>
  </div>
- <div class="wnav"><a class="btn pri" href="#compliance">View All Compliance Tasks</a><a class="sm" href="#learn">Learn about company law</a></div>
- ${demoNote(c)}<p class="note">${esc(NOT_FILING)} Guidance comes from the Companies Act, 2013 as researched on 4 December 2026, awaiting review by a Company Secretary. It is not legal advice.</p>`;
+ <div class="wnav"><a class="sm" href="#learn">Learn about company law</a></div>
+ ${demoNote(c)}<p class="note">${esc(NOT_FILING)} Guidance comes from the Companies Act, 2013 as researched on 4 December 2026, awaiting review by a Company Secretary. It is not legal advice.</p></div>`;
 };
+/* Dashboard obligations table: the same rows, links and actions as taskRow, laid out as columns (server order kept). */
+const dueCell = r => {
+ if (!r.due_date || r.status === 'completed' || r.status === 'not_required' || r.authority !== 'authoritative') return `<span class="due ${dot(r)}">${esc(dueText(r))}</span>`;
+ const n = daysTo(r.due_date);
+ const rel = r.display_status === 'confirm' ? 'Confirm done' : n < 0 ? `${-n} day${n === -1 ? '' : 's'} overdue` : n === 0 ? 'Due today' : `in ${n} day${n === 1 ? '' : 's'}`;
+ return `<span class="due ${dot(r)}">${esc(dS(r.due_date))}</span><small>${esc(rel)}</small>`;
+};
+const canUpd = r => r.status !== 'completed' && r.status !== 'not_required' && r.authority === 'authoritative';
+const obTable = (arr, empty) => arr?.length ? `<div class="scroll"><table class="stack obt"><thead><tr><th>Obligation</th><th>Category</th><th>Due date</th><th>Assigned to</th><th>Status</th><th>Priority</th><th><span class="vh">Action</span></th></tr></thead><tbody>
+ ${arr.map(r => `<tr><td data-l="Obligation" class="obn"><a href="#task/${esc(r.id)}" class="tl">${esc(r.title)}</a>${r.is_simulated ? ' <span class="pill">Simulated</span>' : ''}${r.period_label ? `<small>${esc(r.period_label)}</small>` : ''}</td>
+  <td data-l="Category">${esc(r.category_label)}</td><td data-l="Due date" class="dd">${dueCell(r)}</td><td data-l="Assigned to">${r.assignee ? esc(r.assignee) : '<span class="mute">Unassigned</span>'}</td>
+  <td data-l="Status">${statusPill(r)}</td><td data-l="Priority">${priPill(r)}</td>
+  <td class="acts"><a class="btn sm" href="#task/${esc(r.id)}">View Details</a>${canUpd(r) ? `<button class="btn sm" data-p3="status" data-id="${esc(r.id)}" data-st="${esc(r.status)}">Update Status</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(empty)}</p>`;
 const docRow = e => `<li class="row docr"><span class="ft">${esc(e.file_type.toUpperCase())}</span><div><div class="t">${esc(e.file_name)}${e.is_sample ? ' <span class="pill">Sample</span>' : ''}</div><div class="s">${esc(e.category_label || '')}${e.task_title ? ' · ' + esc(e.task_title) : ''}</div></div>
  <span class="sm mute">${esc(dS(e.uploaded_at))}</span><span class="acts">${['pdf', 'png', 'jpg'].includes(e.file_type) ? `<a class="btn sm" href="/api/companies/${esc(X.CUR().id)}/evidence/${esc(e.id)}/preview" target="_blank" rel="noopener">Preview</a> ` : ''}<a class="btn sm" href="/api/companies/${esc(X.CUR().id)}/evidence/${esc(e.id)}/download">Download</a></span></li>`;
 

@@ -693,8 +693,8 @@ function render(){
  document.body.dataset.shell = shell ? 'auth' : 'app';
  if (shell){ $('#main').innerHTML = AUTH.page(r, AUTH.wrapInner(r, V[r]())); W = null; return; }
  drawNav(r);
- const demo = c?.sample ? `<div class="banner demo" role="note"><span><b>Demo Environment</b> – You are viewing fictional sample company data.</span><button class="btn sm ghost" data-sample="remove">Remove demo data</button></div>` : '';
- $('#main').innerHTML = `<div class="wrap">${demo}${V[r]()}</div>`;
+ const demo = c?.sample ? `<div class="banner demo" role="note"><span class="envtag">Demo environment</span><span class="envtx">You are viewing fictional sample company data.</span><button class="btn sm ghost" data-sample="remove">Remove demo data</button></div>` : '';
+ $('#main').innerHTML = `<div class="wrap" data-view="${r}">${demo}${V[r]()}</div>`;
  if (r === 'admin-register'){ ['#q','#fc','#fs','#ff'].forEach(s => $(s).addEventListener('input', regRows)); regRows(); }
  if (r === 'admin-rules'){ $('#trun').addEventListener('click', runTester); runTester(); }
  if (r === 'admin-deadlines'){ $('#drun').addEventListener('click', runDl); }
