@@ -31,6 +31,7 @@ ROLES = [
 ]
 ROLE_IDS = [r[0] for r in ROLES]
 ROLE_LABEL = {r[0]: r[1] for r in ROLES}
+ROLE_LABEL["platform_viewer"] = "Platform administrator (read-only view)"
 ROLE_RANK = {r[0]: r[4] for r in ROLES}
 TENANT_WIDE = {"tenant_owner", "tenant_admin"}          # always see every company; cannot be given per company
 COMPANY_ROLES = [r for r in ROLE_IDS if r not in TENANT_WIDE]
@@ -90,6 +91,12 @@ _WORK = {"company.update", "compliance.update", "compliance.update_assigned", "c
 _TENANT_ADMIN = {"tenant.update", "tenant.users.read", "tenant.users.invite", "tenant.users.manage", "tenant.roles.manage",
                  "company.create", "company.delete", "company.members.manage", "shares.correct", "audit_logs.read",
                  "documents.review", "documents.template_exception"}
+
+# A platform administrator viewing an organisation they are not a member of (platform view): read only, never a
+# member role, never stored in role_permissions, and not configurable by the organisation.
+PLATFORM_VIEWER = "platform_viewer"
+PLATFORM_VIEW_PERMS = frozenset(_ALL_READ | {"tenant.users.read", "audit_logs.read"})
+PLATFORM_VIEW_ROLES = {"platform_super_admin"}      # realm roles that may open any organisation read-only
 
 DEFAULTS = {
     "tenant_owner": _ALL_READ | _WORK | _TENANT_ADMIN,

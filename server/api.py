@@ -353,6 +353,8 @@ class Handler(BaseHTTPRequestHandler):
                                 raise HttpError(404, "Not found.")
                             if method != "GET" and "platform_super_admin" not in roles:
                                 raise HttpError(403, "Platform support accounts have read-only access.")
+                    if method != "GET" and not admin:
+                        _platform_view_guard(con, user, url.path)
                 ctx["body"] = self.body() if method in ("POST", "PUT") and not getattr(fn, "raw", False) else {}
                 return fn(self, ctx, *mt.groups())
             known = any(rx.match(url.path) for _, rx, *_ in ROUTES)
@@ -412,6 +414,27 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # ---------------------------------------------------------------- helpers for handlers
+_SCOPED = re.compile(r"^/api/(companies|tenants)/([A-Za-z0-9_-]{1,64})(?:/|$)")
+
+
+def _platform_view_guard(con, user, path):
+    """Platform view is read-only: a platform administrator who reaches an organisation only through platform view
+    (not as a member) cannot change anything in it. Checked centrally, before the handler and the body are read,
+    for every company- or organisation-scoped write. Platform administration routes (admin=...) are not affected."""
+    m = _SCOPED.match(path)
+    if not m:
+        return
+    kind, rid = m.groups()
+    if kind == "tenants":
+        org = rid
+    else:
+        r = D.row(con, "SELECT organisation_id FROM companies WHERE id = ?", (rid,))
+        org = r["organisation_id"] if r else None
+    if org and AC.is_platform_view(con, user["id"], org):
+        raise HttpError(403, "You are viewing this organisation as a platform administrator. Platform view is read-only.",
+                        {"reason": "platform_view_read_only"})
+
+
 def _same(a, b):
     import hmac
     return isinstance(a, str) and isinstance(b, str) and hmac.compare_digest(a.encode(), b.encode())
@@ -551,7 +574,8 @@ def me(h, ctx):
     h.json(200, {"user": _pub_user(u), "csrf": ctx["session"]["csrf_token"] if ctx["session"] else None,
                  "session_expires_at": ctx["session"]["expires_at"] if ctx["session"] else None,
                  "account_url": h.app.oidc.account_url() if h.app.oidc else None,
-                 "tenants": TN.my_tenants(ctx["con"], u), "invitations": TN.my_invitations(ctx["con"], u)})
+                 "tenants": TN.my_tenants(ctx["con"], u) + TN.viewed_tenant(ctx["con"], u, ctx["query"].get("tenant", [None])[0], ctx["ip"]),
+                 "invitations": TN.my_invitations(ctx["con"], u)})
 
 
 @route("GET", "/api/meta/onboarding")
@@ -574,7 +598,7 @@ def meta(h, ctx):
 @route("GET", "/api/companies")
 def companies(h, ctx):
     tid = (ctx["query"].get("tenant", [None])[0] or None)
-    if tid and not AC.membership(ctx["con"], ctx["user"]["id"], tid):
+    if tid and not AC.org_access(ctx["con"], ctx["user"]["id"], tid):
         raise ST.NotFound()
     h.json(200, {"companies": ST.list_companies(ctx["con"], ctx["user"], tid)})
 
@@ -853,6 +877,28 @@ def adm_rule_test(h, ctx):
                            "then": n.get("then", n.get("else")), "note": n.get("variant") or n.get("reason") or ""}
                           for i, n in enumerate(o["decision_tree"])],
                  "facts_referenced": sorted(kb.deps[oid]["facts"]), "events_referenced": sorted(kb.deps[oid]["events"])})
+
+
+# ---------------------------------------------------------------- organisation switcher (platform administrators)
+def _platform_admin(ctx):
+    """The organisation switcher is for platform administrators only (platform support has no platform view)."""
+    from . import rbac as RB
+    if not set(ctx["user"]["platform_roles"].split()) & RB.PLATFORM_VIEW_ROLES:
+        raise ST.NotFound()
+
+
+@route("GET", "/api/admin/organisations", admin=True)
+def admin_orgs(h, ctx):
+    _platform_admin(ctx)
+    from . import tenancy as TN
+    h.json(200, TN.all_organisations(ctx["con"], ctx["user"], (ctx["query"].get("search", [""])[0] or "")[:100]))
+
+
+@route("POST", f"/api/admin/organisations/{ID}/view", admin=True)
+def admin_org_view(h, ctx, oid):
+    _platform_admin(ctx)
+    from . import tenancy as TN
+    h.json(200, TN.start_view(ctx["con"], ctx["user"], oid, ctx["ip"]))
 
 
 @route("GET", "/api/admin/audit", admin=True)
