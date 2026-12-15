@@ -28,6 +28,7 @@ def _q(ctx, k, max_len=40):
 
 def _filters(ctx):
     f = {k: _q(ctx, k) for k in ("category", "status", "priority", "financial_year", "assigned")}
+    f["assignee"] = _q(ctx, "assignee", 80)
     return {k: v for k, v in f.items() if v}
 
 
@@ -55,7 +56,9 @@ def tasks_list(h, ctx, cid):
         "financial_years": sorted({r["financial_year"] for r in all_rows if r["financial_year"]}, reverse=True),
         "categories": [{"value": k, "label": v} for k, v in T.CATEGORY_LABEL.items()],
         "statuses": [{"value": "open", "label": "All open"}] + [{"value": k, "label": T.STATUS_LABEL[k]} for k in ("overdue",) + T.STATUSES],
-        "priorities": [{"value": k, "label": v} for k, v in T.PRIORITY_LABEL.items()]},
+        "priorities": [{"value": k, "label": v} for k, v in T.PRIORITY_LABEL.items()],
+        "assignees": [{"value": "none", "label": "Unassigned"}] +
+                     [{"value": f"{a['kind']}:{a['id']}", "label": a["name"]} for a in T.assignees(ctx["con"], c)]},
         "role": AC.role_for(ctx["con"], ctx["user"], c)})
 
 
@@ -219,6 +222,25 @@ def cal_year(h, ctx, cid):
 def cal_upcoming(h, ctx, cid):
     c = _co(ctx, cid)
     h.json(200, {"groups": CAL.upcoming(ctx["con"], ctx["kb"], ctx["user"], c, filters=_filters(ctx))})
+
+
+@route("GET", f"/api/companies/{ID}/calendar/timeline")
+def cal_timeline(h, ctx, cid):
+    c = _co(ctx, cid)
+    t = dt.date.today()
+
+    def day(k, default):
+        v = _q(ctx, k, 10)
+        try:
+            d = dt.date.fromisoformat(v) if v else default
+        except ValueError:
+            d = default
+        return d if dt.date(2000, 1, 1) <= d <= dt.date(2100, 12, 31) else default
+    start = day("start", dt.date(t.year if t.month >= 4 else t.year - 1, 4, 1))
+    end = day("end", dt.date(start.year + 1, 3, 31))
+    if end < start or (end - start).days > 366 * 4:   # at most four years per request
+        end = min(dt.date(start.year + 4, start.month, 1) - dt.timedelta(days=1), dt.date(2100, 12, 31))
+    h.json(200, CAL.timeline(ctx["con"], ctx["kb"], ctx["user"], c, start.isoformat(), end.isoformat(), _filters(ctx)))
 
 
 @route("GET", f"/api/companies/{ID}/calendar/export\\.(csv|ics|pdf)")

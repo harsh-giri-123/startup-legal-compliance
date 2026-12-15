@@ -168,6 +168,49 @@ class Api(unittest.TestCase):
             self.assertTrue(body.startswith(magic), fmt)
         self.assertEqual(CAL._safe("=HYPERLINK(1)"), "'=HYPERLINK(1)")
 
+    def test_calendar_timeline(self):
+        """Timeline rows are the calendar's task records: same ids, due dates and colours. A bar (window) exists only
+        where the stored deadline calculation has a trigger before the due date; nothing else gets a start date."""
+        s, t = self.a.get(f"/api/companies/{self.cid}/calendar/timeline?start=2026-04-01&end=2027-03-31")
+        self.assertEqual(s, 200, t)
+        self.assertEqual((t["start"], t["end"]), ("2026-04-01", "2027-03-31"))
+        self.assertTrue(t["events"])
+        by_id = {e["id"]: e for e in self.tasks() if e["due_date"]}
+        for e in t["events"]:
+            self.assertEqual(e["due_date"], by_id[e["id"]]["due_date"])      # statutory due date untouched
+            self.assertGreaterEqual(e["due_date"], "2026-04-01")
+            w = e["window"]
+            if w:
+                self.assertLess(w["start"], e["due_date"])
+                self.assertLessEqual(w["start"], "2027-03-31")
+        self.assertTrue(any(e["window"] for e in t["events"]), "half-yearly board meetings have a statutory window")
+        s, m = self.a.get(f"/api/companies/{self.cid}/calendar/month?year=2026&month=12")
+        tl_dec = {e["id"]: e["colour"] for e in t["events"] if e["due_date"].startswith("2026-12")}
+        self.assertEqual(tl_dec, {e["id"]: e["colour"] for e in m["events"]})   # same records, same colours
+        # bad or oversized ranges fall back to safe defaults instead of failing
+        s, t2 = self.a.get(f"/api/companies/{self.cid}/calendar/timeline?start=junk&end=2099-01-01")
+        self.assertEqual(s, 200)
+        self.assertLessEqual(t2["end"][:4], str(int(t2["start"][:4]) + 4))
+        s, _ = self.b.get(f"/api/companies/{self.cid}/calendar/timeline")
+        self.assertEqual(s, 404)                                              # another organisation's company
+
+    def test_assignee_filter(self):
+        s, b = self.a.get(f"/api/companies/{self.cid}/tasks?status=__none")
+        opts = b["filters"]["assignees"]
+        self.assertEqual(opts[0]["value"], "none")
+        rows = self.tasks()
+        assigned = next(r for r in rows if r["assigned_user_id"] or r["assigned_director_id"])
+        key = f"user:{assigned['assigned_user_id']}" if assigned["assigned_user_id"] else f"director:{assigned['assigned_director_id']}"
+        s, f = self.a.get(f"/api/companies/{self.cid}/tasks?assignee={key}")
+        self.assertTrue(f["tasks"] and all(r["assignee"] == assigned["assignee"] for r in f["tasks"]))
+        s, n = self.a.get(f"/api/companies/{self.cid}/tasks?assignee=none")
+        self.assertTrue(all(not r["assigned_user_id"] and not r["assigned_director_id"] for r in n["tasks"]))
+        self.assertLessEqual(len(f["tasks"]) + len(n["tasks"]), len(rows))
+        s, x = self.a.get(f"/api/companies/{self.cid}/tasks?assignee=bogus:1")
+        self.assertEqual(x["tasks"], [])
+        s, body, h = self.a.get(f"/api/companies/{self.cid}/calendar/export.csv?assignee=none", raw=True)
+        self.assertEqual(s, 200)
+
     def test_history_and_notifications_endpoints(self):
         s, h = self.a.get(f"/api/companies/{self.cid}/compliance-history")
         self.assertEqual(s, 200)
