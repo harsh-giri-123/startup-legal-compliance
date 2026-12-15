@@ -6,6 +6,7 @@ import csv
 import datetime as dt
 import io
 
+from . import db as D
 from . import pdf
 from .tasks import OPEN, list_tasks, due_soon_days
 
@@ -65,6 +66,40 @@ def upcoming(con, kb, user, company, today=None, months=4, filters=None):
     for e in ev:
         groups.setdefault(e["due_date"][:7], []).append(e)
     return [{"month": k, "items": v} for k, v in sorted(groups.items())]
+
+
+def statutory_window(deadline_json, due):
+    """The statutory window behind a computed due date, read from the deadline engine's stored calculation.
+
+    The window runs from the step's trigger (the event or period start the rule counts from, e.g. the start of the
+    half-year or the allotment date) to the due date. Nothing is calculated here: when the stored calculation has no
+    trigger before the due date, there is no window and the timeline shows the deadline as a milestone only."""
+    j = D.jload(deadline_json) if deadline_json else None
+    if not j or not due:
+        return None
+    steps = [s for s in j.get("steps") or [] if s.get("due_date") == due and s.get("engine_status") == "COMPUTED"]
+    s = steps[-1] if steps else None
+    start = s and s.get("trigger_date")
+    if not start or not isinstance(start, str) or len(start) != 10 or start >= due:
+        return None
+    return {"start": start, "anchor_label": s.get("anchor_label") or "", "basis": s.get("basis") or "",
+            "rule_type": s.get("type") or ""}
+
+
+def timeline(con, kb, user, company, start, end, filters=None, today=None):
+    """Timeline rows: every dated task whose due date, or statutory window, falls inside [start, end].
+    Same task records, filters and colours as the calendar; the only addition is the read-only statutory window."""
+    raw = {r["id"]: r["deadline_json"] for r in D.rows(con, "SELECT id, deadline_json FROM compliance_tasks WHERE company_id = ?",
+                                                       (company["id"],))}
+    out = []
+    for e in events(con, kb, user, company, filters, today):
+        w = statutory_window(raw.get(e["id"]), e["due_date"])
+        first = w["start"] if w else e["due_date"]
+        if e["due_date"] >= start and first <= end:
+            out.append({**e, "window": w})
+    out.sort(key=lambda e: ((e["window"] or {}).get("start") or e["due_date"], e["due_date"], e["title"]))
+    return {"start": start, "end": end, "today": (today or dt.date.today()).isoformat(), "events": out,
+            "legend": [{"colour": k, "label": v} for k, v in COLOUR_LABEL.items()]}
 
 
 # ---------------------------------------------------------------- exports

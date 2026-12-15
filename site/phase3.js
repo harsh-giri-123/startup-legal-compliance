@@ -9,7 +9,6 @@ const P3 = window.P3 = {};
 let X = null, L = null;
 const C = {};                                   // company id -> {dash, dashKey, list, listKey, opts, task: {}, hist, docs, members, cal: {}}
 const F = {dash: {}, list: {status: 'open'}, cal: {}, hist: ''};
-const CAL = {view: 'month', y: null, m: null};
 const N = {unread: 0, items: null, prefs: null, timer: null};
 let JOBS = null, JOBTASKS = null;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -20,6 +19,7 @@ P3.attach = (ctx, lib) => {
  X = ctx; L = lib;
  const settings = X.V.settings;                 // Phase 2 settings view, extended below
  Object.assign(X.V, VIEWS);
+ window.CALV?.attach(X, L, {need, cur, opts, qs, F, dS, dL, statusPill, priPill, loading});   // site/calendar.js
  X.V.settings = () => settings() + settingsExtra();
  const P2 = window.P2;
  P2.badge = id => id === 'compliance' ? (cur()?.dash?.counts.action_required || 0) : 0;
@@ -406,47 +406,7 @@ function histTable(h, withTask){
 }
 const fmtVal = v => v == null || v === '' ? '—' : /^\d{4}-\d{2}-\d{2}$/.test(v) ? dS(v) : v;
 
-/* ---- calendar ---- */
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const COL = {red: 'Overdue', orange: 'Due soon', blue: 'Upcoming', green: 'Completed', grey: 'Not required'};
-VIEWS.calendar = () => {
- const c = X.CUR(), d = cur(), o = opts(c);
- if (!CAL.y){ CAL.y = X.TODAY.getFullYear(); CAL.m = X.TODAY.getMonth() + 1; }
- const f = qs(F.cal), base = `/api/companies/${c.id}/calendar`;
- const data = CAL.view === 'month' ? need(d.cal, 'm', `${CAL.y}-${CAL.m}${f}`, `${base}/month${qs({...F.cal, year: CAL.y, month: CAL.m})}`)
-  : need(d.cal, 'y', `${CAL.y}${f}`, `${base}/year${qs({...F.cal, year: CAL.y})}`);
- const up = need(d.cal, 'u', f, `${base}/upcoming${f}`, r => r.groups);
- const title = CAL.view === 'month' ? `${MONTHS[CAL.m - 1]} ${CAL.y}` : `${CAL.y}`;
- const ex = k => `${base}/export.${k}${f}`;
- return `<h1>Compliance Calendar</h1><p class="lede">Your deadlines by month. Select an entry to open the task.</p>
- <div class="calbar"><span class="seg" role="group" aria-label="Calendar view">${[['month', 'Month'], ['year', 'Year'], ['list', 'List']].map(([v, l]) => `<button type="button" data-p3="calview" data-v="${v}" aria-pressed="${CAL.view === v}">${l}</button>`).join('')}</span>
-  <span class="calnav"><button class="btn sm" data-p3="calmove" data-d="-1" aria-label="Previous">‹</button><b>${esc(title)}</b><button class="btn sm" data-p3="calmove" data-d="1" aria-label="Next">›</button><button class="btn sm ghost" data-p3="caltoday">Today</button></span>
-  <span class="exports"><a class="btn sm" href="${esc(ex('pdf'))}">Export PDF</a><a class="btn sm" href="${esc(ex('csv'))}">CSV</a><a class="btn sm" href="${esc(ex('ics'))}" title="Add to Google Calendar, Outlook or Apple Calendar">Calendar file (ICS)</a></span></div>
- ${filterBar('cal', o)}
- <div class="legend calleg">${Object.entries(COL).map(([k, l]) => `<span><i class="cd ${k}"></i>${l}</span>`).join('')}</div>
- <div class="calgrid"><section class="card calmain">${data === undefined ? loading : !data ? '<p class="empty">Could not load the calendar.</p>' : CAL.view === 'month' ? monthGrid(data) : CAL.view === 'year' ? yearGrid(data) : listView(data)}</section>
- <aside class="card calside"><h2>Coming up</h2>${up === undefined ? loading : up?.length ? up.map(g => `<h3>${esc(monthName(g.month))}</h3><ul class="mini">${g.items.map(evLink).join('')}</ul>`).join('') : '<p class="empty">Nothing in the next few months.</p>'}</aside></div>
- <p class="note">Only tasks with a fixed date appear on the calendar. Ongoing duties and tasks waiting for an event date are in <a href="#compliance">My Compliance</a>.</p>`;
-};
-const monthName = k => { const [y, m] = k.split('-'); return `${MONTHS[+m - 1]} ${y}`; };
-const evLink = e => `<li><a class="ev ${esc(e.colour)}" href="#task/${esc(e.id)}" title="${esc(`${e.title} – ${e.status_label}`)}"><i class="cd ${esc(e.colour)}"></i><span>${esc(e.title)}</span><small>${esc(dS(e.due_date))}</small></a></li>`;
-function monthGrid(m){
- const by = {};
- for (const e of m.events) (by[+e.due_date.slice(8, 10)] ||= []).push(e);
- const cells = [];
- for (let i = 0; i < m.first_weekday; i++) cells.push('<div class="cell pad" aria-hidden="true"></div>');
- const today = X.iso(X.TODAY);
- for (let dd = 1; dd <= m.days; dd++){
-  const iso = `${m.year}-${String(m.month).padStart(2, '0')}-${String(dd).padStart(2, '0')}`, ev = by[dd] || [];
-  cells.push(`<div class="cell ${iso === today ? 'today' : ''} ${ev.length ? 'has' : ''}"><span class="dn">${dd}</span>${ev.map(e => `<a class="chipev ${esc(e.colour)}" href="#task/${esc(e.id)}" title="${esc(`${e.title} – ${e.status_label}`)}">${esc(e.title)}</a>`).join('')}</div>`);
- }
- return `<div class="month" role="grid" aria-label="${esc(MONTHS[m.month - 1])} ${m.year}">${['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(x => `<div class="wd">${x}</div>`).join('')}${cells.join('')}</div>
- <div class="monthlist">${m.events.length ? `<ul class="mini">${m.events.map(evLink).join('')}</ul>` : '<p class="empty">No deadlines this month.</p>'}</div>`;
-}
-const yearGrid = y => `<div class="year">${y.months.map(m => `<div class="ym"><button class="ymh" data-p3="calmonth" data-m="${m.month}">${esc(MONTHS[m.month - 1])}</button>
- ${m.events.length ? `<div class="ymc">${Object.entries(m.counts).map(([k, n]) => `<span><i class="cd ${esc(k)}"></i>${n}</span>`).join('')}</div><ul class="mini">${m.events.slice(0, 4).map(evLink).join('')}</ul>${m.events.length > 4 ? `<button class="btn sm ghost" data-p3="calmonth" data-m="${m.month}">+${m.events.length - 4} more</button>` : ''}` : '<p class="sm mute">Nothing due</p>'}</div>`).join('')}</div>`;
-const listView = y => { const ms = y.months.filter(m => m.events.length); return ms.length ? ms.map(m => `<h3>${esc(MONTHS[m.month - 1])} ${y.year}</h3><ul class="mini">${m.events.map(evLink).join('')}</ul>`).join('') : '<p class="empty">No deadlines in this year.</p>'; };
-
+/* ---- calendar: site/calendar.js (Month, Year, List and Timeline views over the same task records) ---- */
 /* ---- history ---- */
 VIEWS.history = () => {
  const c = X.CUR(), d = cur();
@@ -610,10 +570,6 @@ async function act(a, t, e){
   else if (a === 'wsview'){ WS.view = t.dataset.v; X.render(); X.$(`[data-p3=wsview][data-v=${WS.view}]`)?.focus(); }
   else if (a === 'goto-list'){ e.preventDefault(); F.list = {status: t.dataset.status}; location.hash = 'compliance'; }
   else if (a === 'sync'){ t.disabled = true; const r = await L.api('POST', `${base}/tasks/sync`, {}); await after(c.id, `Tasks checked: ${r.created || 0} new, ${r.updated || 0} updated.`); }
-  else if (a === 'calview'){ CAL.view = t.dataset.v; X.render(); }
-  else if (a === 'calmove'){ const dlt = +t.dataset.d; if (CAL.view === 'month'){ CAL.m += dlt; if (CAL.m < 1){ CAL.m = 12; CAL.y--; } if (CAL.m > 12){ CAL.m = 1; CAL.y++; } } else CAL.y += dlt; X.render(); }
-  else if (a === 'caltoday'){ CAL.y = X.TODAY.getFullYear(); CAL.m = X.TODAY.getMonth() + 1; X.render(); }
-  else if (a === 'calmonth'){ CAL.m = +t.dataset.m; CAL.view = 'month'; X.render(); }
   else if (a === 'readall'){ const r = await L.api('POST', '/api/notifications/read', {}); N.unread = r.unread ?? 0; N.items = null; drawBell(); X.render(); }
   else if (a === 'nread'){ const r = await L.api('POST', '/api/notifications/read', {ids: [id]}); N.unread = r.unread ?? Math.max(0, N.unread - 1); N.items = null; drawBell(); X.render(); }
   else if (a === 'nopen'){ await L.api('POST', '/api/notifications/read', {ids: [id]}).catch(() => {}); N.items = null; const S = X.getS(); if (t.dataset.co && S.companies.some(x => x.id === t.dataset.co)){ S.current = t.dataset.co; window.P2.saveLocal(S); } await loadUnread(); location.hash = `task/${t.dataset.task}`; }

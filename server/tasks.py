@@ -620,6 +620,16 @@ def list_tasks(con, kb, user, company, filters=None, today=None):
                 return False
         if f.get("assigned") == "me" and r["assigned_user_id"] != user["id"]:
             return False
+        if f.get("assignee"):                       # 'none', 'user:<id>' or 'director:<id>'
+            kind, _, aid = f["assignee"].partition(":")
+            if kind == "none" and (r["assigned_user_id"] or r["assigned_director_id"]):
+                return False
+            if kind == "user" and r["assigned_user_id"] != aid:
+                return False
+            if kind == "director" and r["assigned_director_id"] != aid:
+                return False
+            if kind not in ("none", "user", "director"):
+                return False
         return True
     return [r for r in out if keep(r)]
 

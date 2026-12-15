@@ -215,28 +215,8 @@ input[type=file]{font-size:14px;padding:8px 0}
 .bell{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--mute);font-size:14px;padding:6px 4px;border-radius:8px}.bell:hover,.bell.on{color:var(--ink)}
 .bell .n{margin-left:auto;font-size:12px;background:var(--redbg);color:var(--red);border-radius:999px;padding:1px 8px;font-weight:600}
 .notif .row.unread .t{font-weight:600}
-.calbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:4px}
-.calnav{display:inline-flex;align-items:center;gap:8px}.calnav b{min-width:9em;text-align:center;font-weight:500}.exports{display:inline-flex;gap:6px;flex-wrap:wrap}
-.calleg{margin:4px 0 14px}.cd{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
-.cd.red{background:var(--red)}.cd.orange{background:var(--or)}.cd.blue{background:var(--blu)}.cd.green{background:var(--grn)}.cd.grey{background:var(--gry)}
-.calgrid{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:14px;align-items:start}
-.month{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
-.wd{font-size:12px;color:var(--mute);text-align:center;padding:2px 0}
-.cell{min-height:92px;border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;gap:3px;background:var(--surf)}
-.cell.pad{border:0;background:transparent}.cell.today{border-color:var(--ink)}.dn{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}.cell.today .dn{color:var(--ink);font-weight:600}
-.chipev{display:block;font-size:12px;line-height:1.3;padding:2px 5px;border-radius:5px;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-left:3px solid}
-.chipev.red{background:var(--redbg);border-color:var(--red)}.chipev.orange{background:var(--orbg);border-color:var(--or)}.chipev.blue{background:var(--blubg);border-color:var(--blu)}
-.chipev.green{background:var(--grnbg);border-color:var(--grn)}.chipev.grey{background:var(--surf2);border-color:var(--gry);color:var(--mute)}
-.monthlist{display:none}
-.mini{list-style:none;margin:4px 0 10px;padding:0}
-.ev{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 4px;border-radius:6px;text-decoration:none;font-size:14px}.ev:hover{background:var(--surf2)}
-.ev small{color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap}.calside h3{margin:14px 0 2px;font-size:13px;color:var(--mute);font-weight:500}
-.year{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.ym{border:1px solid var(--line);border-radius:10px;padding:10px}
-.ymh{background:none;border:0;padding:0;font-weight:500;cursor:pointer;font-size:15px}.ymh:hover{text-decoration:underline}
-.ymc{display:flex;gap:10px;font-size:13px;margin:4px 0}.ymc span{display:inline-flex;align-items:center;gap:4px}
-@media(max-width:980px){.calgrid{grid-template-columns:minmax(0,1fr)}.year{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:900px){.sum4{grid-template-columns:repeat(2,minmax(0,1fr))}.bell{width:max-content;padding:4px 0}.bell .n{margin-left:2px}.bell span:not(.n){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
-@media(max-width:600px){.month .chipev{font-size:0;height:6px;padding:0;border-left-width:0}.cell{min-height:44px}.monthlist{display:block;margin-top:12px}.year{grid-template-columns:minmax(0,1fr)}.row .acts{grid-column:2/4;justify-content:flex-start}td.acts{justify-content:flex-start}.sum4{grid-template-columns:repeat(2,minmax(0,1fr))}.sum4 .stat{flex-direction:column;gap:8px}}
+@media(max-width:600px){.row .acts{grid-column:2/4;justify-content:flex-start}td.acts{justify-content:flex-start}.sum4{grid-template-columns:repeat(2,minmax(0,1fr))}.sum4 .stat{flex-direction:column;gap:8px}}
 /* Phase 4: governance and documents */
 .p4kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px 20px;margin:4px 0 10px}
 .p4kv dt{color:var(--mute);font-size:13px}.p4kv dd{margin:2px 0 0;font-size:14px;overflow-wrap:anywhere}
@@ -443,6 +423,7 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
  .kvl>div{grid-template-columns:110px minmax(0,1fr)}
 }
 </style>
+<link rel="stylesheet" href="calendar.css?v=880cd2c2a9">
 <link rel="stylesheet" href="auth.css?v=50f79944cb">
 </head>
 <body data-shell="boot">
@@ -467,7 +448,8 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
 <script src="phase2.js?v=fe11ac24ac"></script>
-<script src="phase3.js?v=ca02612ed1"></script>
+<script src="phase3.js?v=09d0883743"></script>
+<script src="calendar.js?v=f898e9f6ee"></script>
 <script src="phase4.js?v=2e251f3186"></script>
 <script src="captable.js?v=fe64152ee7"></script>
 <script src="docgen.js?v=cb8e4f99fc"></script>

@@ -162,14 +162,58 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
 
  // ---- calendar (Part 7)
  await go('calendar');
- ok(await until(() => q('.month') && qa('.month .cell:not(.pad)').length >= 28), 'monthly calendar is the default view');
+ ok(await until(() => q('.month') && qa('.month .cell').length >= 28), 'monthly calendar is the default view');
+ ok(qa('.month .cell').length % 7 === 0 && qa('.month .wd').length === 7, 'month grid has whole weeks and seven weekday headings');
+ ok(qa('.month .cell.today').length <= 1, 'at most one cell is marked as today');
  ok(['Overdue', 'Due soon', 'Upcoming', 'Completed', 'Not required'].every(s => q('.calleg').innerText.includes(s)), 'colour legend');
- ok(text().includes('Coming up'), 'upcoming panel grouped by month');
- for (let i = 0; i < 12 && !q('.chipev'); i++){ q('[data-p3=calmove][data-d="1"]').click(); await until(() => q('.month'), 3000); await sleep(200); }
- const chip = q('.chipev'); ok(!!chip, 'calendar shows task events');
- if (chip){ chip.click(); ok(await until(() => /^#task\//.test(w.location.hash) && text().includes('What You Need to Do')), 'calendar events open the task'); await go('calendar'); }
- q('[data-p3=calview][data-v=year]').click(); ok(await until(() => qa('.year .ym').length === 12), 'yearly view');
- q('[data-p3=calview][data-v=list]').click(); ok(await until(() => !q('.year') && !q('.month')), 'list view');
+ ok(/coming up/i.test(q('.calside')?.innerText) && !!q('.calside h3'), 'upcoming panel grouped by month');
+ ok(['Month', 'Year', 'List', 'Timeline'].every(v => q(`[data-cal=view][data-v=${v.toLowerCase()}]`)?.textContent === v), 'view switcher: Month, Year, List, Timeline');
+ const title0 = q('.calnav b').textContent;
+ q('[data-cal=move][data-d="1"]').click(); await sleep(150); q('[data-cal=today]').click();
+ ok(await until(() => q('.calnav b').textContent === title0 && q('.month .cell.today')), 'next period, then Today returns to the current month');
+ q('[data-cal=side]').click(); ok(await until(() => !q('.calside') && q('.calgrid.full') && q('[data-cal=side]')), 'Coming up panel collapses and the calendar widens');
+ q('[data-cal=side]').click(); ok(await until(() => q('.calside')), 'Coming up panel reopens');
+ for (let i = 0; i < 12 && !q('.chipev'); i++){ q('[data-cal=move][data-d="1"]').click(); await until(() => q('.month'), 3000); await sleep(200); }
+ const chip = q('.chipev'); ok(!!chip, 'calendar shows task events as cards');
+ ok(chip && chip.querySelector('.et')?.textContent.length > 0 && /priority · /.test(chip.querySelector('.em')?.textContent), 'event card shows the title, priority and status');
+ if (chip){
+  chip.dispatchEvent(new w.MouseEvent('mouseover', {bubbles: true}));
+  ok(await until(() => d.getElementById('caltip')?.classList.contains('on') && d.getElementById('caltip').innerText.includes('Due')), 'hovering an event shows a preview');
+  const day = chip.closest('.cell'); day.click();
+  ok(await until(() => q('.cell.sel') && q('.sday h3')), 'clicking a date selects it and lists what is due');
+  q('.chipev').click(); ok(await until(() => /^#task\//.test(w.location.hash) && text().includes('What You Need to Do')), 'calendar events open the task'); await go('calendar');
+ }
+ const fsel = q('.calf [data-p3f=priority]'); fsel.value = 'high'; fsel.dispatchEvent(new w.Event('change', {bubbles: true}));
+ ok(await until(() => q('.calf label.on') && q('[data-p3=reset][data-scope=cal]')), 'an active filter is highlighted and can be reset');
+ ok(qa('.chipev').every(c => /^High priority/.test(c.querySelector('.em').textContent)), 'priority filter applies to the month');
+ ok(qa('a[href*="export."]').every(a => a.getAttribute('href').includes('priority=high')), 'exports use the active filters');
+ q('[data-cal=view][data-v=year]').click(); ok(await until(() => qa('.year .ym').length === 12), 'yearly view');
+ ok(q('.calf [data-p3f=priority]').value === 'high', 'filters are kept when the view changes');
+ q('[data-p3=reset][data-scope=cal]').click(); await until(() => !q('.calf label.on') && q('.ymh[data-m="3"]'));
+ q('.ymh[data-m="3"]').click(); ok(await until(() => q('.month') && q('.calnav b').textContent.startsWith('March')), 'clicking a month opens its Month view');
+ q('[data-cal=view][data-v=list]').click(); ok(await until(() => !q('.year') && !q('.month') && q('.caltab')), 'list view');
+ if (q('.caltab tbody tr')){
+  q('[data-cal=sort][data-k=title]').click();
+  const names = await until(() => q('th[aria-sort=ascending]') && qa('.caltab tbody .obn a').map(a => a.textContent));
+  ok(names && names.join('|') === [...names].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).join('|'), 'list view sorts by obligation');
+ }
+ q('[data-cal=view][data-v=timeline]').click();
+ ok(await until(() => q('#tlscroll') && q('.tlhead .tunit')), 'timeline view');
+ ok(q('[data-cal=zoom][data-v=months]').getAttribute('aria-pressed') === 'true' && qa('.tunit > div').length === 12, 'timeline defaults to months, one financial year');
+ ok(await until(() => q('.tlms') && q('.tlbar')), 'timeline shows due-date milestones and statutory-window bars');
+ ok(!q('[draggable=true]') && q('.rotag')?.textContent.includes('Read-only'), 'timeline is read-only');
+ const sc = q('#tlscroll'); ok(sc.scrollWidth > sc.clientWidth || q('[data-cal=fit]'), 'timeline scrolls sideways');
+ q('[data-cal=zoom][data-v=weeks]').click(); ok(await until(() => q('[data-cal=zoom][data-v=weeks]').getAttribute('aria-pressed') === 'true' && qa('.tunit > div').length > 20), 'zoom to weeks');
+ q('[data-cal=zoom][data-v=quarters]').click(); ok(await until(() => q('[data-cal=zoom][data-v=quarters]').getAttribute('aria-pressed') === 'true' && qa('.tunit > div').length === 12), 'zoom to quarters (three financial years)');
+ q('[data-cal=zoom][data-v=days]').click(); ok(await until(() => qa('.tunit > div').length === 42), 'zoom to days');
+ q('[data-cal=zoom][data-v=months]').click(); await until(() => qa('.tunit > div').length === 12);
+ const fy0 = q('.tlfy b').textContent; q('[data-cal=fy][data-d="1"]').click();
+ ok(await until(() => q('.tlfy b') && q('.tlfy b').textContent !== fy0), 'next financial year');
+ q('[data-cal=fit]').click(); ok(await until(() => q('[data-cal=fit]').getAttribute('aria-pressed') === 'true' && q('#tlscroll').scrollWidth <= q('#tlscroll').clientWidth + 2), 'fit to screen');
+ q('[data-cal=today]').click(); ok(await until(() => q('.tnow')), 'Today shows the current-date line');
+ const ms = q('.tlms'); if (ms){ ms.click(); ok(await until(() => /^#task\//.test(w.location.hash)), 'a timeline milestone opens the task'); await go('calendar'); }
+ ok(await until(() => q('#tlscroll')), 'the timeline is kept when returning to the calendar');
+ q('[data-cal=view][data-v=month]').click(); await until(() => q('.month'));
  for (const [k, ct] of [['csv', 'text/csv'], ['ics', 'text/calendar'], ['pdf', 'application/pdf']]){
   const a = q(`a[href*="export.${k}"]`); const r = await fetch(a.getAttribute('href')); const b = await r.text();
   ok(r.ok && r.headers.get('content-type').startsWith(ct) && (k !== 'ics' || b.includes('BEGIN:VCALENDAR')) && (k !== 'pdf' || b.startsWith('%PDF')), `export ${k.toUpperCase()}`);
