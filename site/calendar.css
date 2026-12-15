@@ -110,8 +110,8 @@
 .tlbar0 .btn[aria-pressed=true]{border-color:var(--ink);background:var(--surf2)}
 .tlfy{display:inline-flex;align-items:center;gap:6px}.tlfy b{font-weight:500;font-size:13px;min-width:6.5em;text-align:center}
 .tlgrp{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--mute)}.tlgrp select{width:auto}
-.rotag{margin-left:auto;font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:2px 8px;white-space:nowrap}
-.tl{--lw:440px;--rh:40px;border:1px solid var(--line);border-radius:8px;background:var(--surf);overflow:hidden}
+.tlbar0 .rotag{margin-left:auto;font-size:12px;color:var(--mute);border:1px solid var(--line);border-radius:4px;padding:2px 8px;white-space:nowrap}
+.tlw{--lw:440px;--rh:40px;border:1px solid var(--line);border-radius:8px;background:var(--surf);overflow:hidden}
 .tlscroll{overflow:auto;max-height:max(420px,calc(100vh - 320px));overscroll-behavior-x:contain}
 .tlscroll:focus-visible{outline:2px solid var(--or);outline-offset:-2px}
 .tlin{width:calc(var(--lw) + var(--tw));position:relative}
@@ -175,10 +175,10 @@
 #caltip dt{color:var(--mute)}#caltip dd{margin:0}#caltip dd small{display:block;color:var(--mute)}
 
 /* responsive */
-@media(max-width:1200px){.tl{--lw:380px}}
+@media(max-width:1200px){.tlw{--lw:380px}}
 @media(max-width:1020px){.calgrid{grid-template-columns:minmax(0,1fr)}.calside{position:static;max-height:none}
  .caltb{grid-template-columns:1fr auto}.calnav{grid-column:1/-1;grid-row:2;justify-self:center}.month .cell{min-height:112px}}
-@media(max-width:760px){.tl{--lw:210px}.tll{grid-template-columns:minmax(0,1fr)}.tla,.tls,.tlhl span+span{display:none}.rotag{margin-left:0}
+@media(max-width:760px){.tlw{--lw:210px}.tll{grid-template-columns:minmax(0,1fr)}.tla,.tls,.tlhl span+span{display:none}.tlbar0 .rotag{margin-left:0}
  .calf label{flex:1 1 140px}}
 @media(max-width:600px){.month .wd{padding:6px 2px;text-align:center}.month .cell{min-height:52px;padding:4px 2px;align-items:center;gap:2px}
  .month .evc{width:100%;height:5px;padding:0;border:0;border-radius:3px;background:var(--c)}.month .evc>*{display:none}

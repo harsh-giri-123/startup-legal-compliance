@@ -221,7 +221,7 @@ function timeline(t){
   <span class="tlfy"><button class="btn sm nb" data-cal="fy" data-d="-1" aria-label="Previous financial year">‹</button><b>${esc(fyLabel(start))}</b><button class="btn sm nb" data-cal="fy" data-d="1" aria-label="Next financial year">›</button></span>
   <label class="tlgrp"><span>Group by</span><select data-cal-group>${Object.entries(GROUPS).map(([k, l]) => `<option value="${k}" ${g === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
   <span class="rotag" title="Statutory due dates are set by the deadline rules and cannot be moved here. Planned execution dates are not supported yet, so the timeline cannot be edited.">${ro}</span></div>
- <div class="tl" style="--tw:${W}px"><div class="tlscroll" id="tlscroll" tabindex="0" aria-label="Timeline, scroll sideways for other dates">
+ <div class="tlw" style="--tw:${W}px"><div class="tlscroll" id="tlscroll" tabindex="0" aria-label="Timeline, scroll sideways for other dates">
   <div class="tlin">
    <div class="tlhead"><div class="tll tlhl"><span>Obligation</span><span>Assignee</span><span>Status</span></div>
     <div class="tlr"><div class="tband">${bands.map(b => bar(b, 'bd', `<span>${esc(b.label)}</span>`)).join('')}</div>
