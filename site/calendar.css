@@ -2,18 +2,17 @@
    Uses the app's own tokens from index.html (--surf, --line, --ink, --mute, --or, --red, --grn, --blu, --gry and their
    *bg tints). Status colours keep one meaning everywhere: red overdue, orange due soon, blue upcoming, green completed,
    grey not required. Category is always text, never a colour. */
-.wrap[data-view=calendar]{max-width:1560px}
 .calpg{font-size:14px}
-.calpg .btn,.calpg .btn.sm{min-height:32px;padding:5px 12px;font-size:13px;border-radius:6px}
-.calpg .btn.nb{min-width:32px;padding:5px 0;font-size:16px;line-height:1}
-.calpg .seg{border-radius:7px;padding:2px}.calpg .seg button{border-radius:5px;min-height:28px;padding:4px 12px}
-.calpg select{min-height:32px;padding:4px 28px 4px 10px;font-size:13px;border-radius:6px}
+.calpg .btn,.calpg .btn.sm{min-height:var(--ctl-h-sm);padding:5px 12px;font-size:var(--fs-sm);border-radius:var(--r-sm)}
+.calpg .btn.nb{min-width:34px;padding:5px 0;font-size:16px;line-height:1}
+.calpg .seg{border-radius:var(--r-sm);padding:2px}.calpg .seg button{border-radius:4px;min-height:30px;padding:4px 12px}
+.calpg select{min-height:36px;padding:4px 28px 4px 10px;font-size:var(--fs-sm);border-radius:var(--r-sm)}
 .cd{display:inline-block;width:8px;height:8px;border-radius:2px;flex:none}
 .cd.red{background:var(--red)}.cd.orange{background:var(--or)}.cd.blue{background:var(--blu)}.cd.green{background:var(--grn)}.cd.grey{background:var(--gry)}
 
 /* header, toolbars */
 .calhd{display:flex;justify-content:space-between;align-items:flex-end;gap:10px 24px;flex-wrap:wrap;padding-bottom:14px;border-bottom:1px solid var(--line)}
-.calhd h1{font-size:24px;line-height:1.2;letter-spacing:-.01em;margin:0 0 2px}
+.calhd h1{font-size:var(--fs-h1);line-height:1.2;letter-spacing:-.01em;margin:0 0 2px}
 .calhd .lede{font-size:14px;margin:0;max-width:none}
 .exports{display:inline-flex;gap:6px;flex-wrap:wrap}
 .caltb{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:14px 0 10px}
@@ -22,7 +21,7 @@
 .calnav b{min-width:12em;text-align:center;font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
 .sidebtn{justify-self:end}
 .calf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surf)}
-.calf label{display:grid;gap:3px;font-size:12px;color:var(--mute);flex:1 1 120px;max-width:220px}
+.calf label{display:grid;gap:3px;font-size:var(--fs-xs);color:var(--mute);flex:1 1 120px;max-width:220px}
 .calf label.on span{color:var(--ink);font-weight:500}
 .calf label.on select{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 .calf .fc{display:inline-grid;place-items:center;min-width:18px;height:18px;border-radius:9px;background:var(--surf2);color:var(--ink);font-size:11px;font-weight:600;padding:0 5px}
