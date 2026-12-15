@@ -92,7 +92,7 @@ const text = () => q('#main').innerText;
  ap.click();
  ok(await until(() => /^#task\//.test(w.location.hash) && text().includes('Legal Details') && text().includes('What You Need to Do')), 'an applicable requirement opens its compliance task');
  await go('home');
- ok(await until(() => text().includes('What Needs Your Attention') && text().includes('Compliance progress')), 'dashboard renders from server tasks');
+ ok(await until(() => text().includes('Compliance obligations') && text().includes('Compliance progress') && q('#attn tbody tr')), 'dashboard renders from server tasks');
  await go('people');   // Phase 4: the old "Directors & shareholders" link opens Directors; resignations use the workflow
  ok(await until(() => w.location.hash === '#directors' && text().includes('Board of directors') && /2\s*active/.test(text())), 'directors page');
  q('#main a[href^="#director/"]').click();

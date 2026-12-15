@@ -77,6 +77,16 @@ async function directorsText(){
  s.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
  ok(await reloaded(), 'keyboard selection switches without signing in again');
  ok(q('#orgswn').textContent === name('B') && /Platform view · read-only/.test(q('#topbar').innerText), 'top bar shows Tenant B, read-only');
+ // ---- compliance workspace in platform view: obligations can be opened, never changed
+ await pickNexora(); await go('home');
+ ok(await until(() => qa('#attn tbody tr .rmb').length > 0, 15000), 'compliance workspace lists obligations in platform view');
+ ok(/Platform view · read-only/.test(q('.phead')?.innerText || '') && q('#tcrumb [aria-current]')?.textContent === 'Home', 'page header says read-only; top bar shows where you are');
+ let editable = 0, explained = 0;
+ for (const b of qa('#attn tbody tr .rmb')){ b.click(); await sleep(20); if (q('.rmenu [data-p3=status]')) editable++; if (/read-only/.test(q('.rmenu .rmn')?.textContent || '')) explained++; b.click(); await sleep(20); }
+ ok(editable === 0 && explained > 0, `no status action in any row menu (${explained} explain why)`);
+ q('#attn tbody tr td.cat').click();
+ ok(await until(() => text().includes('Activity History')), 'an obligation opens in platform view');
+ ok(!q('[data-p3=complete]') && !q('[data-p3=status-inline]') && !q('form[data-p3form=upload]') && /read-only/.test(q('.tside').innerText), 'task page: no editing controls, read-only explained');
 
  // ---- isolation across the three organisations
  const seen = {};

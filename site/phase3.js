@@ -117,51 +117,166 @@ const NOT_FILING = 'We help you track what needs doing. We do not file anything 
 /* ---------------- views ---------------- */
 const VIEWS = {};
 
+/* ---- Compliance workspace (VIEWS.home) ----
+   Presentation only. Counts, progress and the "needs attention" ranking come from GET /dashboard; the obligations table
+   is GET /tasks with the same server filters, so the summary and the table always agree. Search, the assignee filter and
+   column sorting only narrow or reorder rows the server returned: they never change a count. */
+const WS_SORT = 'status';                       // default: what needs doing first (overdue … completed), then by due date
+const WS = {q: '', assignee: '', sort: WS_SORT, dir: 'asc', view: 'all', byId: {}};
+const PRI_RANK = {high: 0, medium: 1, low: 2};
+const ST_RANK = {overdue: 0, confirm: 1, waiting_for_documents: 2, ready_for_review: 3, in_progress: 4, not_started: 5, completed: 6, not_required: 7};
+const canUpd = r => r.status !== 'completed' && r.status !== 'not_required' && r.authority === 'authoritative';
+/* The same rule the server enforces (access.can_update_task), read from the permissions the server sent for this company. */
+const canEdit = r => canUpd(r) && (window.P2.can('compliance.update')
+ || (window.P2.can('compliance.update_assigned') && !!r.assigned_user_id && r.assigned_user_id === window.P2.user?.id));
+const readOnly = () => !!window.P2.platformView?.();
+const DOTS = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+const initials = n => String(n).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+
 VIEWS.home = () => {
  const c = X.CUR(); if (!c) return window.P2.homeEmpty();
- const d = cur(), o = opts(c);
- const dash = need(d, 'dash', JSON.stringify(F.dash), `/api/companies/${c.id}/dashboard${qs(F.dash)}`);
+ closeMenu();
+ const d = cur(), o = opts(c), fk = JSON.stringify(F.dash);
+ const dash = need(d, 'dash', fk, `/api/companies/${c.id}/dashboard${qs(F.dash)}`);
+ const list = need(d, 'wsl', fk, `/api/companies/${c.id}/tasks${qs(F.dash)}`, r => r.tasks);
  const docs = need(d, 'docs', 'd', `/api/companies/${c.id}/evidence`);
  const fy = F.dash.financial_year ? `FY ${F.dash.financial_year}` : 'All financial years';
- const head = `<div class="dhead"><div><h1>Compliance Overview</h1><p class="lede">Monitor statutory obligations, upcoming deadlines and your company's compliance status.</p>
-  <p class="dctx"><span><span class="mute">Company</span> <b>${esc(c.name)}</b></span><span><span class="mute">Financial year</span> <b>${esc(fy)}</b></span></p></div>
-  <a class="btn pri sm" href="#compliance">View All Compliance Tasks</a></div>${filterBar('dash', o, true)}`;
- if (!dash) return `<div class="dash">${head + loading}</div>`;
+ const P2 = window.P2, ro = readOnly(), viewOnly = !P2.can('compliance.update') && !P2.can('compliance.update_assigned');
+ const ex = k => `/api/companies/${esc(c.id)}/calendar/export.${k}${esc(qs(F.dash))}`;
+ const head = `<header class="phead">
+  <div class="pmain"><div class="ptitle"><h1>Compliance</h1>${ro ? '<span class="rotag" title="You are viewing this organisation as a platform administrator. Nothing can be changed here.">Platform view · read-only</span>' : viewOnly ? '<span class="rotag" title="Your role can view compliance obligations but not change them.">View only</span>' : ''}</div>
+   <dl class="pctx"><div><dt>Company</dt><dd>${esc(c.name)}${c.sample ? ' <span class="pill">Sample</span>' : ''}</dd></div><div><dt>Financial year</dt><dd>${esc(fy)}</dd></div></dl></div>
+  <div class="pacts"><details class="xmenu"><summary class="btn sm">Export</summary><div class="xm" role="menu" aria-label="Export obligations">
+    <a role="menuitem" href="${ex('csv')}">Spreadsheet (CSV)</a><a role="menuitem" href="${ex('pdf')}">Report (PDF)</a><span class="xmn">Uses the filters below.</span></div></details>
+   <a class="btn sm pri" href="#compliance">View all obligations</a></div></header>`;
+ if (!dash) return `<div class="dash">${head}${dash === null ? '<p class="empty">Could not load the compliance summary.</p>' : loading}</div>`;
  const k = dash.counts, p = dash.progress, w = dash.due_soon_days;
- const kpi = (cls, label, n, hint, href) => `<a class="card stat kpi ${cls}${n ? '' : ' zero'}" href="${href}"><span class="kl">${esc(label)}</span><b>${n}</b><span class="ks">${esc(hint)}</span></a>`;
- return `<div class="dash">${head}
- <div class="sum sum4">${kpi('t-or', 'Need action', k.action_required, 'Overdue, due soon, to confirm or needing input', '#compliance')}
-  ${kpi('t-ne', 'Due soon', k.due_soon, `Due in the next ${w} days`, '#calendar')}${kpi('t-red', 'Overdue', k.overdue, 'Past the due date, not yet done', '#compliance" data-p3="goto-list" data-status="overdue')}
-  ${kpi('t-gr', 'Completed', k.completed, 'Marked done by your team', '#compliance" data-p3="goto-list" data-status="completed')}</div>
- <section class="sec card progress"><div class="pgrid"><h2>Compliance progress</h2><b class="pct">${p.percent}%</b>
-  <div class="bar" role="progressbar" aria-valuenow="${p.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Compliance progress"><i style="width:${p.percent}%"></i></div>
-  <p class="sm mute pcnt"><b>${p.completed}</b> completed of <b>${p.relevant}</b> tasks for this financial year</p></div>
-  <details class="sm"><summary>How we calculate this</summary><p class="mute">${esc(p.method)} Completion is what your team reports; it is not a verification or a government filing confirmation.</p></details></section>
- <section class="sec card attn" id="attn"><div class="sech"><h2>Outstanding obligations</h2><span class="sm mute">What Needs Your Attention · ${dash.attention.length} shown</span><a class="sm" href="#compliance">View all</a></div>
-  ${obTable(dash.attention, 'Nothing needs your attention right now.')}</section>
- <div class="grid2 sec">
-  <section class="card"><div class="sech"><h2>Upcoming Deadlines</h2><a class="sm" href="#calendar">Calendar</a></div>${taskList(dash.upcoming, 'No dated deadlines ahead.')}</section>
-  <section class="card"><div class="sech"><h2>Overdue</h2></div>${taskList(dash.overdue, 'Nothing is overdue.')}</section>
-  <section class="card"><div class="sech"><h2>Recently Completed</h2><a class="sm" href="#history">History</a></div>${taskList(dash.recently_completed, 'Nothing completed yet.')}</section>
-  <section class="card"><div class="sech"><h2>Quick Access to Documents</h2><a class="sm" href="#my-documents">All documents</a></div>
+ const met = (cls, label, n, hint, href, attrs = '') => `<a class="met ${cls}${n ? '' : ' zero'}" href="${href}" ${attrs} title="${esc(hint)}"><b>${n}</b><span>${esc(label)}</span></a>`;
+ const summary = `<section class="band" aria-label="Compliance summary">
+  <div class="mets">${met('m-ne', 'Total obligations', dash.total, 'Every task for the selected filters, including ones no longer required', '#compliance', 'data-p3="goto-list" data-status=""')}
+   ${met('m-or', 'Need action', k.action_required, 'Overdue, due soon, to confirm or needing input', '#compliance')}
+   ${met('m-amb', 'Due soon', k.due_soon, `Due in the next ${w} days`, '#calendar')}
+   ${met('m-red', 'Overdue', k.overdue, 'Past the due date, not yet done', '#compliance', 'data-p3="goto-list" data-status="overdue"')}
+   ${met('m-gr', 'Completed', k.completed, 'Marked done by your team', '#compliance', 'data-p3="goto-list" data-status="completed"')}</div>
+  <div class="prog2"><div class="ph"><h2>Compliance progress</h2><b>${p.percent}% complete</b></div>
+   <div class="bar" role="progressbar" aria-valuenow="${p.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="Compliance progress"><i style="width:${p.percent}%"></i></div>
+   <p class="pcnt">${p.completed} of ${p.relevant} obligations completed for this financial year</p>
+   <details><summary>How we calculate this</summary><p class="mute">${esc(p.method)} Completion is what your team reports; it is not a verification or a government filing confirmation.</p></details></div></section>`;
+ return `<div class="dash">${head}${summary}
+ ${workspace(c, o, dash, list)}
+ <div class="mini3">
+  <section class="card"><div class="sech"><h2>Upcoming deadlines</h2><a class="sm" href="#calendar">Calendar</a></div>${miniList(dash.upcoming, 'No dated deadlines ahead.')}</section>
+  <section class="card"><div class="sech"><h2>Recently completed</h2><a class="sm" href="#history">History</a></div>${miniList(dash.recently_completed, 'Nothing completed yet.')}</section>
+  <section class="card"><div class="sech"><h2>Recent documents</h2><a class="sm" href="#my-documents">All documents</a></div>
    ${docs === undefined ? loading : docs?.documents.length ? `<ul class="list">${docs.documents.slice(0, 5).map(docRow).join('')}</ul>` : '<p class="empty">No documents uploaded yet. Add them from a task.</p>'}</section>
  </div>
  <div class="wnav"><a class="sm" href="#learn">Learn about company law</a></div>
  ${demoNote(c)}<p class="note">${esc(NOT_FILING)} Guidance comes from the Companies Act, 2013 as researched on 4 December 2026, awaiting review by a Company Secretary. It is not legal advice.</p></div>`;
 };
-/* Dashboard obligations table: the same rows, links and actions as taskRow, laid out as columns (server order kept). */
+const miniList = (arr, empty) => arr?.length ? `<ul class="mlist">${arr.map(r => `<li><a href="#task/${esc(r.id)}" class="tl">${esc(r.title)}</a>${r.is_simulated ? ' <span class="pill">Simulated</span>' : ''}<span class="due ${dot(r)}">${esc(dueText(r))}</span></li>`).join('')}</ul>` : `<p class="empty">${esc(empty)}</p>`;
+
+function workspace(c, o, dash, list){
+ const k = dash.counts, attn = WS.view === 'attn';
+ const base = attn ? dash.attention : list;
+ const names = [...new Set((list || []).map(r => r.assignee).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+ if (WS.assignee && WS.assignee !== '__none' && !names.includes(WS.assignee)) WS.assignee = '';
+ const rows = base ? sortRows(base.filter(match)) : base;
+ WS.byId = Object.fromEntries((rows || []).map(r => [r.id, r]));
+ const f = F.dash, fyo = (o?.financial_years || []).map(v => ({value: v, label: `FY ${v}`}));
+ const tsel = (name, label, options, all) => `<label class="tf${f[name] ? ' on' : ''}"><span class="vh">${esc(label)}</span><select data-p3f="${name}" title="${esc(label)}"><option value="">${esc(all)}</option>${options.map(x => `<option value="${esc(x.value)}" ${String(f[name] ?? '') === String(x.value) ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></label>`;
+ const any = Object.values(f).some(Boolean) || WS.q || WS.assignee;
+ const tool = `<div class="wstool filters" data-scope="dash" role="search" aria-label="Filter obligations">
+  <label class="tq"><span class="vh">Search obligations</span><input type="search" id="wsq" data-p3q placeholder="Search obligations" value="${esc(WS.q)}" maxlength="100" autocomplete="off"></label>
+  ${tsel('financial_year', 'Financial year', fyo, 'All financial years')}${tsel('category', 'Category', o?.categories || [], 'All categories')}
+  ${tsel('status', 'Status', o?.statuses || [], 'All statuses')}${tsel('priority', 'Priority', o?.priorities || [], 'All priorities')}
+  <label class="tf${WS.assignee ? ' on' : ''}"><span class="vh">Assignee</span><select data-p3a title="Assignee"><option value="">All assignees</option><option value="__none" ${WS.assignee === '__none' ? 'selected' : ''}>Unassigned</option>${names.map(n => `<option ${WS.assignee === n ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+  ${any ? '<button type="button" class="btn sm ghost" data-p3="reset" data-scope="dash">Clear filters</button>' : ''}</div>`;
+ const seg = `<span class="seg" role="group" aria-label="Show">${[['all', 'All obligations'], ['attn', 'Needs attention']].map(([v, l]) => `<button type="button" data-p3="wsview" data-v="${v}" aria-pressed="${WS.view === v}">${l}</button>`).join('')}</span>`;
+ const shown = rows ? rows.length : 0, of = base ? base.length : 0;
+ return `<section class="ws card" id="attn" aria-labelledby="wsh">
+  <div class="wsh"><div><h2 id="wsh">Compliance obligations</h2><p class="wsc">${dash.total} obligation${dash.total === 1 ? '' : 's'} · <span class="${k.overdue ? 'cr' : ''}">${k.overdue} overdue</span> · <span class="${k.due_soon ? 'ca' : ''}">${k.due_soon} due soon</span> (next ${dash.due_soon_days} days)</p></div>${seg}</div>
+  ${tool}
+  ${rows === undefined ? `<div class="wsbody">${loading}</div>` : rows === null ? '<p class="empty">Could not load the obligations.</p>' : rows.length ? obTable(rows) : `<p class="empty">${attn && !base.length ? 'Nothing needs your attention right now.' : 'No obligations match these filters.'}${any && !(attn && !base.length) ? ' <button type="button" class="btn sm ghost" data-p3="reset" data-scope="dash">Clear filters</button>' : ''}</p>`}
+  <div class="wsfoot"><span>${rows ? attn ? `The ${of} most urgent of ${k.action_required} needing action, ranked by due date and priority${shown !== of ? ` · ${shown} match your search` : ''}` : `Showing ${shown} of ${of}` : ''}</span><a href="#compliance">Open My Compliance</a></div></section>`;
+}
+function match(r){
+ if (WS.assignee === '__none' ? !!r.assignee : WS.assignee && r.assignee !== WS.assignee) return false;
+ const q = WS.q.trim().toLowerCase(); if (!q) return true;
+ return [r.title, r.category_label, r.period_label, r.assignee, r.status_label, r.priority_label].some(v => v && String(v).toLowerCase().includes(q));
+}
+function sortRows(arr){
+ const m = WS.dir === 'desc' ? -1 : 1;
+ const key = {title: r => r.title.toLowerCase(), due: r => r.due_date || '9999-99-99', priority: r => PRI_RANK[r.priority] ?? 9, status: r => ST_RANK[r.display_status] ?? 9}[WS.sort];
+ return arr.map((r, i) => [r, i]).sort(([a, i], [b, j]) => { const x = key(a), y = key(b); return x < y ? -m : x > y ? m : i - j; }).map(([r]) => r);
+}
+/* Obligations table. Clicking a row or its name opens the existing task page; the ⋯ menu holds the row's other actions. */
+const SORTABLE = {title: 1, due: 1, priority: 1, status: 1};
+const th = (k, l, cls = '') => {
+ if (!SORTABLE[k]) return `<th class="${cls}">${l}</th>`;
+ const on = WS.sort === k, dir = on ? WS.dir : '';
+ return `<th class="${cls}" aria-sort="${on ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="sorth${on ? ' on' : ''}" data-p3="sort" data-k="${k}">${l}<i class="sa ${dir}" aria-hidden="true"></i></button></th>`;
+};
+const prio = r => `<span class="prio p-${esc(r.priority)}"><i aria-hidden="true"></i>${esc(r.priority_label)}</span>`;
 const dueCell = r => {
  if (!r.due_date || r.status === 'completed' || r.status === 'not_required' || r.authority !== 'authoritative') return `<span class="due ${dot(r)}">${esc(dueText(r))}</span>`;
  const n = daysTo(r.due_date);
  const rel = r.display_status === 'confirm' ? 'Confirm done' : n < 0 ? `${-n} day${n === -1 ? '' : 's'} overdue` : n === 0 ? 'Due today' : `in ${n} day${n === 1 ? '' : 's'}`;
- return `<span class="due ${dot(r)}">${esc(dS(r.due_date))}</span><small>${esc(rel)}</small>`;
+ return `<span class="due ${dot(r)}">${esc(dS(r.due_date))}</span><small class="${dot(r)}">${esc(rel)}</small>`;
 };
-const canUpd = r => r.status !== 'completed' && r.status !== 'not_required' && r.authority === 'authoritative';
-const obTable = (arr, empty) => arr?.length ? `<div class="scroll"><table class="stack obt"><thead><tr><th>Obligation</th><th>Category</th><th>Due date</th><th>Assigned to</th><th>Status</th><th>Priority</th><th><span class="vh">Action</span></th></tr></thead><tbody>
- ${arr.map(r => `<tr><td data-l="Obligation" class="obn"><a href="#task/${esc(r.id)}" class="tl">${esc(r.title)}</a>${r.is_simulated ? ' <span class="pill">Simulated</span>' : ''}${r.period_label ? `<small>${esc(r.period_label)}</small>` : ''}</td>
-  <td data-l="Category">${esc(r.category_label)}</td><td data-l="Due date" class="dd">${dueCell(r)}</td><td data-l="Assigned to">${r.assignee ? esc(r.assignee) : '<span class="mute">Unassigned</span>'}</td>
-  <td data-l="Status">${statusPill(r)}</td><td data-l="Priority">${priPill(r)}</td>
-  <td class="acts"><a class="btn sm" href="#task/${esc(r.id)}">View Details</a>${canUpd(r) ? `<button class="btn sm" data-p3="status" data-id="${esc(r.id)}" data-st="${esc(r.status)}">Update Status</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(empty)}</p>`;
+const obTable = rows => `<div class="scroll"><table class="stack obt"><thead><tr>${th('title', 'Obligation', 'obn')}${th('category', 'Category')}${th('due', 'Due date')}${th('assignee', 'Assignee')}${th('priority', 'Priority')}${th('status', 'Status')}<th class="rmc"><span class="vh">Actions</span></th></tr></thead><tbody>
+ ${rows.map(r => `<tr class="wr ${dot(r)}" data-href="#task/${esc(r.id)}"><td data-l="Obligation" class="obn"><a href="#task/${esc(r.id)}" class="tl" title="${esc(r.title)}">${esc(r.title)}</a>${r.is_simulated || r.period_label || r.hold_reason ? `<small>${esc([r.is_simulated ? 'Simulated' : '', r.period_label, r.hold_reason ? 'On hold' : ''].filter(Boolean).join(' · '))}</small>` : ''}</td>
+  <td data-l="Category" class="cat">${esc(r.category_label)}</td><td data-l="Due date" class="dd">${dueCell(r)}</td>
+  <td data-l="Assignee">${r.assignee ? `<span class="who"><i aria-hidden="true">${esc(initials(r.assignee))}</i><span>${esc(r.assignee)}</span></span>` : '<span class="mute">Unassigned</span>'}</td>
+  <td data-l="Priority">${prio(r)}</td><td data-l="Status">${statusPill(r)}</td>
+  <td class="rmc"><button type="button" class="rmb" data-p3="rowmenu" data-id="${esc(r.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="Actions for ${esc(r.title)}">${DOTS}</button></td></tr>`).join('')}</tbody></table></div>`;
+
+/* Row action menu: one floating element in <body>, so the table's scroll container cannot clip it. */
+let MENU = null;
+function closeMenu(focus){
+ if (!MENU) return;
+ const b = MENU.btn; MENU.el.remove(); MENU = null;
+ if (b?.isConnected){ b.setAttribute('aria-expanded', 'false'); if (focus) b.focus(); }
+}
+function openMenu(btn){
+ const r = WS.byId[btn.dataset.id]; if (!r) return;
+ if (MENU?.btn === btn){ closeMenu(true); return; }
+ closeMenu();
+ const el = document.createElement('div');
+ el.className = 'rmenu'; el.setAttribute('role', 'menu'); el.setAttribute('aria-label', `Actions for ${r.title}`);
+ el.innerHTML = `<a role="menuitem" href="#task/${esc(r.id)}">Open details</a>
+  ${canEdit(r) ? `<button role="menuitem" type="button" data-p3="status" data-id="${esc(r.id)}" data-st="${esc(r.status)}">Update status…</button>` : ''}
+  ${canUpd(r) && !canEdit(r) ? `<p class="rmn">${readOnly() ? 'Platform view is read-only: status cannot be changed here.' : 'Only the assignee, a compliance manager or an administrator can change this.'}</p>` : ''}`;
+ document.body.append(el);
+ const b = btn.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+ const top = b.bottom + 4 + h > innerHeight - 8 ? b.top - h - 4 : b.bottom + 4;
+ el.style.top = `${Math.max(8, top)}px`; el.style.left = `${Math.max(8, Math.min(b.right - w, innerWidth - w - 8))}px`;
+ btn.setAttribute('aria-expanded', 'true');
+ MENU = {el, btn};
+ el.querySelector('[role=menuitem]')?.focus();
+ el.addEventListener('keydown', e => {
+  const items = [...el.querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
+  if (e.key === 'Escape'){ e.preventDefault(); closeMenu(true); }
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus(); }
+  else if (e.key === 'Tab') closeMenu(true);
+ });
+}
+addEventListener('resize', () => closeMenu());
+addEventListener('scroll', e => { if (MENU && !MENU.el.contains(e.target)) closeMenu(); }, true);
+addEventListener('hashchange', () => closeMenu());
+document.addEventListener('click', e => {
+ if (MENU && !MENU.el.contains(e.target) && !MENU.btn.contains(e.target)) closeMenu();
+ else if (MENU && e.target.closest('.rmenu [role=menuitem]')) setTimeout(() => closeMenu(), 0);
+ for (const x of document.querySelectorAll('details.xmenu[open]')) if (!x.contains(e.target)) x.open = false;
+ const tr = e.target.closest?.('tr[data-href]');
+ if (tr && window.P2?.on && !e.target.closest('a,button,input,select,label,summary') && !String(getSelection()).trim()) location.hash = tr.dataset.href.slice(1);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const x of document.querySelectorAll('details.xmenu[open]')){ x.open = false; x.querySelector('summary').focus(); } });
+document.addEventListener('input', e => {
+ const t = e.target; if (!t.matches?.('[data-p3q]') || !window.P2?.on || !X) return;
+ WS.q = t.value; const pos = t.selectionStart;
+ X.render();
+ const n = X.$('#wsq'); if (n){ n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} }
+});
 const docRow = e => `<li class="row docr"><span class="ft">${esc(e.file_type.toUpperCase())}</span><div><div class="t">${esc(e.file_name)}${e.is_sample ? ' <span class="pill">Sample</span>' : ''}</div><div class="s">${esc(e.category_label || '')}${e.task_title ? ' · ' + esc(e.task_title) : ''}</div></div>
  <span class="sm mute">${esc(dS(e.uploaded_at))}</span><span class="acts">${['pdf', 'png', 'jpg'].includes(e.file_type) ? `<a class="btn sm" href="/api/companies/${esc(X.CUR().id)}/evidence/${esc(e.id)}/preview" target="_blank" rel="noopener">Preview</a> ` : ''}<a class="btn sm" href="/api/companies/${esc(X.CUR().id)}/evidence/${esc(e.id)}/download">Download</a></span></li>`;
 
@@ -189,46 +304,31 @@ VIEWS.task = () => {
  if (t === undefined) return loading;
  if (!t) return `<h1>Task not found</h1><p class="lede">This task does not belong to the selected company, or it no longer exists.</p><a class="btn" href="#compliance">Back to My Compliance</a>`;
  const r = t.task, pm = t.permissions, open = !['completed', 'not_required'].includes(r.status), auth = r.authority === 'authoritative';
- const kv = (l, v) => `<div class="kv"><span>${esc(l)}</span><b>${v}</b></div>`;
  const comp = t.completion, verified = comp.verification_status === 'professionally_verified';
  const anchors = t.deadline.enterable_anchors || [];
  const anchorLabel = a => t.deadline.steps.find(s => s.anchor === a)?.anchor_label || 'the event date';
  const ev = t.evidence.filter(e => !e.deleted_at && !e.superseded_at), req = t.evidence_requirement;
- return `<p class="crumb"><a href="#compliance">← My Compliance</a></p>
- <h1>${esc(r.title)}</h1><p class="lede">${esc(t.description || '')}</p>
- <div class="pills">${statusPill(r)} ${priPill(r)} <span class="pill">${esc(r.category_label)}</span>${r.is_simulated ? ' <span class="pill">Simulated (sample data)</span>' : ''}</div>
+ const kd = (l, v) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`;
+ return `<div class="tdet"><nav class="crumb" aria-label="Breadcrumb"><a href="#home">Compliance</a><span aria-hidden="true">/</span><a href="#compliance">My Compliance</a><span aria-hidden="true">/</span><span aria-current="page">${esc(r.title)}</span></nav>
+ <header class="thead"><h1>${esc(r.title)}</h1>
+  <div class="pills">${statusPill(r)} ${priPill(r)} <span class="pill">${esc(r.category_label)}</span>${r.is_simulated ? ' <span class="pill">Simulated (sample data)</span>' : ''}${window.P2.platformView?.() ? ' <span class="rotag">Platform view · read-only</span>' : ''}</div></header>
  ${r.hold_reason ? `<div class="banner">On hold: ${esc(r.hold_reason)}</div>` : ''}
  ${!auth ? `<div class="banner">${r.authority === 'information_required' ? 'We need more information before we can tell whether, and when, this applies. ' : 'This depends on an interpretation a professional (CA or CS) should confirm. '}It is listed so it is not forgotten; it has no deadline yet and cannot be marked complete. ${(t.legal.missing_information || []).map(m => `${esc(m.label)} (${L.fixLink(m.provide)})`).join('; ')}</div>` : ''}
  ${r.status === 'not_required' ? `<div class="banner sec0">Not required${r.status_reason ? ': ' + esc(r.status_reason) : ''}.</div>` : ''}
 
- <section class="card sec0"><div class="sech"><h2>Task details</h2></div>
-  <div class="grid3">${kv('Category', esc(r.category_label))}${kv('Type', esc(r.type_label))}${kv('Period', esc(r.period_label || '—'))}
-  ${kv('Due date', r.due_date ? `${esc(dL(r.due_date))}${open && r.display_status === 'overdue' ? ` <span class="pill red">${-daysTo(r.due_date)} days overdue</span>` : ''}` : esc(dueText(r)))}
-  ${kv('Status', statusPill(r))}${kv('Priority', priPill(r))}${kv('Assigned to', esc(r.assignee || 'Nobody yet'))}${kv('Responsible under the law', esc(t.responsible_person || '—'))}
-  ${r.status === 'completed' ? kv('Completed on', esc(dL(comp.completed_on))) + kv('Completion', esc(comp.simulated ? 'Simulated (sample data)' : comp.source === 'user' ? 'Reported by your team' : comp.source === 'questionnaire' ? 'Reported in your questionnaire answers' : 'Recorded')) +
-   kv('Verification', verified ? `Professionally verified${comp.verified_by ? ' by ' + esc(comp.verified_by) : ''} ${esc(dS(comp.verified_at))}` : 'Not verified') + kv('Filing reference', esc(t.filing_reference || '—')) : ''}</div>
-  ${r.status === 'completed' ? '<p class="sm mute" style="margin-top:12px">Marked complete by your team. This is not a government filing confirmation; keep the MCA acknowledgement (SRN/challan) as evidence.</p>' : ''}
-  <div class="tactions">
-   ${open && auth && pm.can_update ? `<label class="inl">Status <select data-p3="status-inline" data-id="${esc(r.id)}">${MANUAL.map(([v, l]) => `<option value="${v}" ${r.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-    <button class="btn pri" data-p3="complete" data-id="${esc(r.id)}">Mark as completed</button>` : ''}
-   ${r.status === 'completed' && pm.can_update ? `<button class="btn" data-p3="reopen" data-id="${esc(r.id)}">Reopen</button>` : ''}
-   ${r.status === 'completed' && pm.can_verify && !verified && !comp.simulated ? `<button class="btn" data-p3="verify" data-id="${esc(r.id)}">Record professional verification</button>` : ''}
-   ${pm.can_manage && r.status !== 'not_required' ? `<button class="btn" data-p3="assign" data-id="${esc(r.id)}">${r.assignee ? 'Reassign' : 'Assign'}</button>` : ''}
-   ${pm.can_note ? `<button class="btn ghost" data-p3="note" data-id="${esc(r.id)}">Add a note</button>` : ''}
-  </div>
-  ${!pm.can_update && open && auth ? '<p class="sm mute">Only administrators, compliance managers and the person this task is assigned to can update it.</p>' : ''}
- </section>
+ <div class="tgrid"><div class="tmain card">
+ ${t.description ? `<section class="tsec"><h2>Description</h2><p>${esc(t.description)}</p></section>` : ''}
 
- ${open && auth && anchors.length ? `<section class="card sec"><h2>Dates we need from you</h2><p class="sm mute">The deadline is counted from these dates. Enter them when the event happens.</p>
+ ${open && auth && anchors.length ? `<section class="tsec"><h2>Dates we need from you</h2><p class="sm mute">The deadline is counted from these dates. Enter them when the event happens.</p>
   <form data-p3form="event" data-id="${esc(r.id)}" class="evf">${anchors.map(a => `<label class="fld"><span>${esc(cap(anchorLabel(a)))}</span><input type="date" name="${esc(a)}" value="${esc(t.deadline.anchors?.[a] || '')}" max="${X.iso(new Date(X.TODAY.getFullYear() + 2, 11, 31))}" required></label>`).join('')}
   <div class="ferr"></div><button class="btn" ${pm.can_update ? '' : 'disabled'}>Save date</button></form></section>` : ''}
 
- <section class="card sec"><h2>What You Need to Do</h2>
+ <section class="tsec"><h2>What You Need to Do</h2>
   ${t.instructions.length ? `<ol class="steps">${t.instructions.map(s => `<li>${esc(s)}</li>`).join('')}</ol>` : ''}
   ${t.consequence ? `<p class="sm"><b>If it is missed:</b> ${esc(t.consequence)}</p>` : ''}
   <p class="sm mute">${esc(NOT_FILING)}</p></section>
 
- <section class="card sec"><div class="sech"><h2>Documents</h2>${pm.can_manage && auth && open ? `<button class="btn sm ghost" data-p3="policy" data-id="${esc(r.id)}" data-policy="${req.policy === 'required' ? 'optional' : 'required'}">${req.policy === 'required' ? 'Make evidence optional' : 'Require evidence'}</button>` : ''}</div>
+ <section class="tsec"><div class="sech"><h2>Documents</h2>${pm.can_manage && auth && open ? `<button class="btn sm ghost" data-p3="policy" data-id="${esc(r.id)}" data-policy="${req.policy === 'required' ? 'optional' : 'required'}">${req.policy === 'required' ? 'Make evidence optional' : 'Require evidence'}</button>` : ''}</div>
   ${t.required_documents.length ? `<h3>Checklist</h3><ul class="checklist">${t.required_documents.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
   <h3 style="margin-top:14px">Evidence of completion</h3>
   <p class="sm ${req.policy === 'required' && req.missing.length && open ? '' : 'mute'}">${req.policy === 'required' ? `Before marking this complete, upload one of: ${esc(req.categories.map(x => x.label).join('; '))}.` : 'Uploading evidence is optional for this task, but recommended.'}
@@ -242,12 +342,33 @@ VIEWS.task = () => {
   ${pm.can_upload && r.status !== 'not_required' ? uploadForm(r.id, req) : ''}
   ${t.evidence.some(e => e.deleted_at || e.superseded_at) ? `<p class="sm mute">${t.evidence.filter(e => e.deleted_at || e.superseded_at).length} deleted or replaced file${t.evidence.filter(e => e.deleted_at || e.superseded_at).length === 1 ? '' : 's'} kept in the history.</p>` : ''}</section>
 
- <section class="card sec"><details><summary><h2 style="display:inline">Legal Details</h2></summary>${legal(t)}</details></section>
+ <section class="tsec"><details><summary><h2>Legal Details</h2></summary>${legal(t)}</details></section>
 
- <section class="card sec"><h2>Activity History</h2>
+ <section class="tsec"><h2>Activity History</h2>
   ${t.notes.length ? `<h3>Notes</h3><ul class="list notes">${t.notes.map(n => `<li><div class="sm mute">${esc(n.author || 'Someone')} · ${esc(ago(n.created_at))}</div><div class="pre">${esc(n.note)}</div></li>`).join('')}</ul>` : ''}
   <h3 style="margin-top:12px">Changes</h3>${histTable(t.history, false)}</section>
- ${demoNote(c)}`;
+ </div>
+ <aside class="tside">
+  <section class="card"><h2>Task details</h2><dl class="kvl">
+   ${kd('Status', statusPill(r))}${kd('Priority', priPill(r))}
+   ${kd('Due date', r.due_date ? `${esc(dL(r.due_date))}${open && r.display_status === 'overdue' ? ` <span class="pill red">${-daysTo(r.due_date)} days overdue</span>` : ''}` : esc(dueText(r)))}
+   ${kd('Assigned to', esc(r.assignee || 'Nobody yet'))}${kd('Responsible under the law', esc(t.responsible_person || '—'))}
+   ${kd('Company', esc(c.name))}${kd('Financial year', esc(r.financial_year ? `FY ${r.financial_year}` : '—'))}
+   ${kd('Category', esc(r.category_label))}${kd('Type', esc(r.type_label))}${kd('Period', esc(r.period_label || '—'))}
+   ${r.status === 'completed' ? kd('Completed on', esc(dL(comp.completed_on))) + kd('Completion', esc(comp.simulated ? 'Simulated (sample data)' : comp.source === 'user' ? 'Reported by your team' : comp.source === 'questionnaire' ? 'Reported in your questionnaire answers' : 'Recorded')) +
+    kd('Verification', verified ? `Professionally verified${comp.verified_by ? ' by ' + esc(comp.verified_by) : ''} ${esc(dS(comp.verified_at))}` : 'Not verified') + kd('Filing reference', esc(t.filing_reference || '—')) : ''}</dl>
+   ${r.status === 'completed' ? '<p class="sm mute">Marked complete by your team. This is not a government filing confirmation; keep the MCA acknowledgement (SRN/challan) as evidence.</p>' : ''}</section>
+  <section class="card"><h2>Actions</h2><div class="tactions">
+   ${open && auth && pm.can_update ? `<label class="inl">Status <select data-p3="status-inline" data-id="${esc(r.id)}">${MANUAL.map(([v, l]) => `<option value="${v}" ${r.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    <button class="btn pri" data-p3="complete" data-id="${esc(r.id)}">Mark as completed</button>` : ''}
+   ${r.status === 'completed' && pm.can_update ? `<button class="btn" data-p3="reopen" data-id="${esc(r.id)}">Reopen</button>` : ''}
+   ${r.status === 'completed' && pm.can_verify && !verified && !comp.simulated ? `<button class="btn" data-p3="verify" data-id="${esc(r.id)}">Record professional verification</button>` : ''}
+   ${pm.can_manage && r.status !== 'not_required' ? `<button class="btn" data-p3="assign" data-id="${esc(r.id)}">${r.assignee ? 'Reassign' : 'Assign'}</button>` : ''}
+   ${pm.can_note ? `<button class="btn ghost" data-p3="note" data-id="${esc(r.id)}">Add a note</button>` : ''}
+  </div>
+  ${window.P2.platformView?.() ? '<p class="sm mute">Platform view is read-only: nothing can be changed here.</p>' : !pm.can_update && open && auth ? '<p class="sm mute">Only administrators, compliance managers and the person this task is assigned to can update it.</p>' : ''}</section>
+ </aside></div>
+ ${demoNote(c)}</div>`;
 };
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 const size = n => n == null ? '' : n < 1024 ? `${n} bytes` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`;
@@ -459,6 +580,7 @@ document.addEventListener('change', e => {
   if (k === 'hist'){ F.hist = t.value; } else if (k === 'doccat'){ F.doccat = t.value; } else if (scope){ F[scope] = {...F[scope], [k]: t.value}; if (!t.value) delete F[scope][k]; }
   X.render(); return;
  }
+ if (t.matches('[data-p3a]')){ WS.assignee = t.value; X.render(); return; }
  if (t.matches('[data-p3co]')){ X.getS().current = t.value; window.P2.saveLocal(X.getS()); X.render(); return; }
  if (t.dataset.p3 === 'status-inline') act('status-set', t, e);
  if (t.dataset.p3 === 'role') act('role', t, e);
@@ -482,7 +604,10 @@ async function act(a, t, e){
   else if (a === 'ev-del') confirm('Delete this document? It will no longer be available to download. The deletion is recorded in the history.', async () => { await L.api('DELETE', `${base}/evidence/${id}?reason=${encodeURIComponent('Deleted by user')}`); await after(c.id, 'Document deleted.'); });
   else if (a === 'ev-edit'){ const tk = taskOf(X.arg()); evEditDlg(tk.evidence.find(x => x.id === id), await allCats()); }
   else if (a === 'ev-replace'){ await allCats(); const tk = taskOf(X.arg()); L.dlg('Replace document', uploadForm(tk.task.id, tk.evidence_requirement, id, t.dataset.cat)); }
-  else if (a === 'reset'){ F[t.dataset.scope] = {}; X.render(); }
+  else if (a === 'reset'){ F[t.dataset.scope] = {}; if (t.dataset.scope === 'dash'){ WS.q = ''; WS.assignee = ''; } X.render(); }
+  else if (a === 'rowmenu') openMenu(t);
+  else if (a === 'sort'){ const k = t.dataset.k; if (WS.sort !== k){ WS.sort = k; WS.dir = 'asc'; } else if (WS.dir === 'asc') WS.dir = 'desc'; else { WS.sort = WS_SORT; WS.dir = 'asc'; } X.render(); X.$(`[data-p3=sort][data-k=${k}]`)?.focus(); }
+  else if (a === 'wsview'){ WS.view = t.dataset.v; X.render(); X.$(`[data-p3=wsview][data-v=${WS.view}]`)?.focus(); }
   else if (a === 'goto-list'){ e.preventDefault(); F.list = {status: t.dataset.status}; location.hash = 'compliance'; }
   else if (a === 'sync'){ t.disabled = true; const r = await L.api('POST', `${base}/tasks/sync`, {}); await after(c.id, `Tasks checked: ${r.created || 0} new, ${r.updated || 0} updated.`); }
   else if (a === 'calview'){ CAL.view = t.dataset.v; X.render(); }

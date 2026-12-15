@@ -37,6 +37,15 @@ TN.gate = r => {
 };
 
 /* ---------------- the bar ---------------- */
+/* Left side of the bar: where you are – the sidebar group and the active item, from the same list the sidebar draws. */
+function crumb(){
+ const el = document.getElementById('tcrumb'), on = document.querySelector('#nav a.on'); if (!el) return;
+ const id = on?.getAttribute('href')?.slice(1), g = id ? (P2.nav?.() || []).find(([, items]) => items.some(([i]) => i === id)) : null;
+ const parts = [g?.[0], on?.querySelector('span')?.textContent].filter(Boolean);
+ el.innerHTML = parts.map((x, i) => i === parts.length - 1 ? `<span aria-current="page">${esc(x)}</span>` : `<span>${esc(x)}</span><span class="sep" aria-hidden="true">/</span>`).join('');
+}
+const navObs = new MutationObserver(() => crumb());
+addEventListener('DOMContentLoaded', () => { const n = document.getElementById('nav'); if (n) navObs.observe(n, {childList: true}); });
 function removeTop(){ const b = document.getElementById('topbar'); if (b) b.remove(); }
 function drawTop(){
  let bar = document.getElementById('topbar');
@@ -45,11 +54,12 @@ function drawTop(){
   document.querySelector('.app')?.insertBefore(bar, document.getElementById('main'));
  }
  const t = P2.tenant();
- bar.innerHTML = `${t?.platform_view ? '<span class="pvflag" title="You are not a member of this organisation. Nothing can be changed here.">Platform view · read-only</span>'
+ bar.innerHTML = `<p class="tcrumb" id="tcrumb" aria-label="Current page"></p><div class="tright">${t?.platform_view ? '<span class="pvflag" title="You are not a member of this organisation. Nothing can be changed here.">Platform view · read-only</span>'
    : t ? `<span class="pvrole sm mute">${esc(t.my_role_label)}</span>` : ''}
   <div class="orgsw"><span class="orgsw-l" id="orgswl">Organisation</span>
    <button type="button" class="orgsw-b" id="orgswb" aria-haspopup="listbox" aria-expanded="false" aria-controls="orgswp" aria-labelledby="orgswl orgswn">
-    <span class="orgsw-n" id="orgswn">${t ? esc(t.name) : 'Choose an organisation'}</span>${CHEV}</button></div>`;
+    <span class="orgsw-n" id="orgswn">${t ? esc(t.name) : 'Choose an organisation'}</span>${CHEV}</button></div></div>`;
+ crumb();
  const b = document.getElementById('orgswb');
  b.onclick = () => ST.open ? close() : open();
  b.onkeydown = e => { if (e.key === 'ArrowDown' && !ST.open){ e.preventDefault(); open(); } };

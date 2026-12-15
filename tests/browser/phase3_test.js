@@ -14,6 +14,7 @@ const text = () => q('#main').innerText;
 const leak = () => { const m = text().match(RAW); return m ? ` (found "${text().slice(Math.max(0, m.index - 40), m.index + 30)}")` : ''; };
 const RAW = /\b(OB|DL|TH|SRC|PEN)-[A-Z0-9]+|decision_tree|period_key|\{"|legal_obligation_id|\b[0-9a-f]{32}\b/;
 const PDF = '%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n';
+const WS_due = r => { if (!r.querySelector('.dd small')) return null; const t = r.querySelector('.dd .due')?.textContent || ''; const m = t.match(/(\d{1,2}) (\w{3}) (\d{4})/); return m ? new Date(`${m[2]} ${m[1]}, ${m[3]}`).toISOString().slice(0, 10) : null; };
 const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); dt.items.add(new w.File([body], name, {type})); input.files = dt.files; };
 (async () => { try {
  await boot('home');
@@ -35,22 +36,70 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
 
  // ---- dashboard (Part 4)
- ok(await until(() => text().includes('What Needs Your Attention') && text().includes('Compliance progress')), 'dashboard loads');
+ ok(await until(() => text().includes('Compliance obligations') && text().includes('Compliance progress') && q('#attn tbody tr')), 'dashboard loads');
  ok(q('#main .demo') || q('.banner.demo'), 'demo banner shown for sample company');
- const cards = qa('.sum4 .stat'); ok(cards.length === 4 && /need action/i.test(cards[0].innerText) && /due in the next 30 days/i.test(cards[1].innerText) && /overdue/i.test(cards[2].innerText) && /completed/i.test(cards[3].innerText), 'four summary cards');
- ok(!!q('[role=progressbar]') && text().includes('How we calculate this'), 'progress indicator with its method');
- const att = qa('#attn tbody tr');
- ok(att.length >= 1 && att.length <= 5, `attention list has 1-5 tasks (${att.length})`);
- ok([...att].every(li => li.innerText.includes('View Details')) && [...att].some(li => li.innerText.includes('Update Status')), 'View Details / Update Status actions');
- ok(['Obligation', 'Category', 'Due date', 'Assigned to', 'Status', 'Priority'].every(h => qa('#attn th').some(th => th.textContent === h)), 'obligations table columns');
- ok(text().includes('Compliance Overview') && /DEMO ENVIRONMENT/.test(q('.banner.demo').innerText), 'Compliance Overview heading and demo environment indicator');
- ok(['Upcoming Deadlines', 'Recently Completed', 'Overdue', 'Quick Access to Documents', 'View All Compliance Tasks'].every(s => text().includes(s)), 'dashboard sections');
+ ok(q('.phead h1')?.textContent === 'Compliance' && /DEMO ENVIRONMENT/.test(q('.banner.demo').innerText), 'compact page header and demo environment indicator');
+ ok(/Company/.test(q('.pctx').innerText) && /All financial years/.test(q('.pctx').innerText), 'header shows company and financial year');
+ const mets = qa('.band .met');
+ ok(mets.length === 5 && ['Total obligations', 'Need action', 'Due soon', 'Overdue', 'Completed'].every((l, i) => mets[i].querySelector('span').textContent === l) && /next 30 days/.test(mets[2].title), 'five summary metrics');
+ ok(!!q('[role=progressbar]') && text().includes('How we calculate this') && /% complete/.test(q('.prog2').innerText), 'progress indicator with its method');
+ // counts on the page are the server's, unchanged
+ const cid0 = q('#cosel').value;
+ const dj = await (await w.fetch(`/api/companies/${cid0}/dashboard`)).json(), tj = await (await w.fetch(`/api/companies/${cid0}/tasks`)).json();
+ const mv = mets.map(m => +m.querySelector('b').textContent);
+ ok(JSON.stringify(mv) === JSON.stringify([dj.total, dj.counts.action_required, dj.counts.due_soon, dj.counts.overdue, dj.counts.completed]), `metrics equal the dashboard API (${mv.join(',')})`);
+ ok(q('.prog2 .ph b').textContent === `${dj.progress.percent}% complete` && q('.pcnt').textContent.startsWith(`${dj.progress.completed} of ${dj.progress.relevant} `), 'progress equals the dashboard API');
+ ok(qa('#attn tbody tr').length === tj.tasks.length && tj.tasks.length === dj.total, `table lists every task the server returned (${tj.tasks.length})`);
+ ok(JSON.stringify(qa('#attn th').map(th => th.textContent.trim()).filter(Boolean)) === JSON.stringify(['Obligation', 'Category', 'Due date', 'Assignee', 'Priority', 'Status', 'Actions']), 'obligations table columns');
+ ok(!text().includes('View Details') && !qa('#attn tbody button').some(b => /Update Status/i.test(b.textContent)) && qa('#attn tbody tr').every(r => r.querySelector('.rmb')), 'no per-row buttons: one actions menu per row');
+ ok(['Upcoming deadlines', 'Recently completed', 'Recent documents', 'View all obligations', 'Export'].every(s => text().includes(s)), 'dashboard sections and actions');
+ ok(q('.xm a[href*="/calendar/export.csv"]') && q('.xm a[href*="/calendar/export.pdf"]'), 'export uses the existing export endpoints');
  ok(!RAW.test(text()), 'dashboard shows no internal identifiers' + leak());
+ // sorting: by default what needs doing comes first (status, then due date)
+ ok(q('[data-p3=sort][data-k=status]').closest('th').getAttribute('aria-sort') === 'ascending' && !/Completed|Not required/.test(q('#attn tbody tr td[data-l=Status]').innerText), 'default order: open work first');
+ q('[data-p3=sort][data-k=due]').click();
+ ok(await until(() => q('[data-p3=sort][data-k=due]')?.closest('th').getAttribute('aria-sort') === 'ascending'), 'sort by due date: ascending');
+ const dues = qa('#attn tbody tr').map(r => WS_due(r)).filter(Boolean);
+ ok(dues.every((v, i) => !i || dues[i - 1] <= v), 'rows ordered by due date');
+ q('[data-p3=sort][data-k=due]').click(); await sleep(50);
+ ok(q('[data-p3=sort][data-k=due]').closest('th').getAttribute('aria-sort') === 'descending', 'second click: descending');
+ q('[data-p3=sort][data-k=due]').click(); await sleep(50);
+ q('[data-p3=sort][data-k=priority]').click(); await sleep(50);
+ const prs = qa('#attn tbody tr .prio').map(x => ({High: 0, Medium: 1, Low: 2})[x.textContent]);
+ ok(prs.every((v, i) => !i || prs[i - 1] <= v), 'sort by priority');
+ q('[data-p3=sort][data-k=priority]').click(); q('[data-p3=sort][data-k=priority]').click(); await sleep(50);
+ // search narrows rows only; the counts stay the server's
+ const sq = q('#wsq'); sq.value = 'zzzz-no-such'; sq.dispatchEvent(new Event('input', {bubbles: true}));
+ ok(await until(() => text().includes('No obligations match these filters.') && d.activeElement === q('#wsq')), 'search with no match keeps focus in the box');
+ ok(+q('.band .met b').textContent === dj.total, 'search does not change the summary');
+ const first = tj.tasks[0].title; const sq2 = q('#wsq'); sq2.value = first.slice(0, 12); sq2.dispatchEvent(new Event('input', {bubbles: true}));
+ ok(await until(() => qa('#attn tbody tr').length >= 1 && qa('#attn tbody tr').every(r => r.innerText.toLowerCase().includes(first.slice(0, 12).toLowerCase()))), 'search narrows the table');
+ q('[data-p3=reset]').click(); await sleep(150);
+ ok(q('#wsq').value === '' && qa('#attn tbody tr').length === dj.total, 'Clear filters resets the search');
+ // needs attention view: the server's ranked list
+ q('[data-p3=wsview][data-v=attn]').click();
+ ok(await until(() => { const n = qa('#attn tbody tr').length; return n >= 1 && n <= 5 && n === dj.attention.length; }), 'needs attention view shows the server ranking');
+ q('[data-p3=wsview][data-v=all]').click(); await sleep(50);
  const catSel = q('.filters select[data-p3f=category]'); catSel.value = 'annual'; catSel.dispatchEvent(new Event('change', {bubbles: true}));
- ok(await until(() => q('.filters select[data-p3f=category]')?.value === 'annual' && text().includes('Clear filters') && q('.sum4')), 'dashboard category filter');
+ ok(await until(() => q('.filters select[data-p3f=category]')?.value === 'annual' && text().includes('Clear filters') && q('.band') && qa('#attn tbody tr').length && qa('#attn tbody tr').every(r => r.innerText.includes('Annual compliance'))), 'dashboard category filter applies to the table');
+ const dja = await (await w.fetch(`/api/companies/${cid0}/dashboard?category=annual`)).json();
+ ok(+q('.band .met b').textContent === dja.total && +qa('.band .met b')[3].textContent === dja.counts.overdue, 'summary follows the filter');
  q('[data-p3=reset]').click(); await sleep(200);
- // Update Status from the attention list
- const ub = await until(() => q('[data-p3=status]')); ub.click(); await sleep(100);
+ // a click on the row opens the existing task page
+ await until(() => q('#attn tbody tr td.cat'));
+ const href = q('#attn tbody tr').dataset.href; q('#attn tbody tr td.cat').click();
+ ok(await until(() => w.location.hash === href && text().includes('Activity History')), 'row click opens the task page');
+ ok(q('.tside') && /Task details/.test(q('.tside').innerText) && /Financial year/.test(q('.tside').innerText) && /Company/.test(q('.tside').innerText), 'task page: details panel with company and financial year');
+ await go('home'); await until(() => q('#attn tbody tr .rmb'));
+ // Update Status from the row menu
+ let mb = null;
+ for (const b of qa('#attn tbody tr .rmb')){ b.click(); await sleep(30); if (q('.rmenu [data-p3=status]')){ mb = b; break; } b.click(); await sleep(30); }
+ ok(mb && q('.rmenu [role=menuitem]').textContent === 'Open details' && d.activeElement === q('.rmenu [role=menuitem]'), 'row menu opens with focus on its first item');
+ q('.rmenu').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+ ok(!q('.rmenu') && d.activeElement === mb, 'Escape closes the row menu and returns focus');
+ mb.click(); await sleep(30);
+ q('.rmenu [data-p3=status]').click(); await sleep(100);
+ ok(!q('.rmenu'), 'menu closes when an action is chosen');
  fm = q('#dlg form[data-p3form=status]'); fm.querySelector('[name=status]').value = 'in_progress'; fm.requestSubmit();
  ok(await until(() => /Status updated/.test(q('#toast').textContent)), 'status updated from the dashboard');
 
@@ -145,7 +194,7 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  fm = q('form[data-p3form=prefs]'); setv(fm, 'reminder_days', '0, 500'); fm.requestSubmit();
  ok(await until(() => fm.querySelector('.ferr').textContent.includes('between 1 and 180')), 'invalid reminder days rejected');
  await go('home');
- ok(await until(() => /due in the next 14 days/i.test(text())), 'due-soon window follows the preference');
+ ok(await until(() => /due soon \(next 14 days\)/i.test(q('.wsc')?.textContent || '') && /next 14 days/.test(q('.met.m-amb')?.title || '')), 'due-soon window follows the preference');
 
  // ---- Alpha: simulated completions
  const cs = q('#cosel'); cs.value = alpha; cs.dispatchEvent(new Event('change', {bubbles: true}));

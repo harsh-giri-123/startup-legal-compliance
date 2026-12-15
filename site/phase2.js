@@ -118,7 +118,8 @@ async function loadCompany(id, force){
   d.view = profile.assessment ? await api('GET', `/api/companies/${id}/assessments/current`) : null;
   d.history = null;
  }
- Object.assign(c, {name: d.profile.company.company_name, inc: d.profile.company.incorporation_date, row: d.profile.company});
+ /* keep what only the company list carries (the server's permissions and role for this user): P2.can() reads them */
+ Object.assign(c, {name: d.profile.company.company_name, inc: d.profile.company.incorporation_date, row: {...c.row, ...d.profile.company}});
  applyView(c, d);
 }
 P2.ensure = c => {
