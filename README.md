@@ -6,6 +6,8 @@ Legal knowledge base for Indian **Private Limited Companies** under the Companie
 
 > **Status:** research complete, **0 of 65 items Approved**. Every obligation awaits review by a practising Company Secretary or advocate. This is not legal advice.
 
+> **Product philosophy (required reading):** every feature, workflow and UI change must follow [docs/PRODUCT_PHILOSOPHY.md](docs/PRODUCT_PHILOSOPHY.md), the founder-first product principle. AI coding agents: see [AGENTS.md](AGENTS.md).
+
 ## Deliverables
 
 | # | Deliverable | Where |
