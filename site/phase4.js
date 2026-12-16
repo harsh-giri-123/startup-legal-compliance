@@ -109,7 +109,7 @@ const bar = rows => `<div class="own" role="img" aria-label="Ownership: ${esc(ro
 
 /* helpers shared with extensions (site/captable.js) */
 P4.h = {get, done, base, cur, qs, loading, esc, dS, n0, rs, pill, st, card, can, taskList, today, tbl, td, opt, pairs, field, ta, btns, docLink, eventsList, docsList, bar,
- dialogYes: (...a) => dialogYes(...a)};
+ dialogYes: (...a) => dialogYes(...a), uploadFile: (...a) => uploadFile(...a)};
 
 /* ---------------- views ---------------- */
 const VIEWS = {};

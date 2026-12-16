@@ -264,7 +264,8 @@ def cap_table(con, company_id, as_of=None, extra_tx=None, extra_date=None):
             continue
         by = [{"class_id": c, "class": cls[c]["class_name"], "shares": per_class[c][sid], "class_percentage": cpct[c][sid]}
               for c in sorted(per_class, key=lambda c: (not cls[c]["is_default"], cls[c]["class_name"])) if sid in per_class[c]]
-        rows.append({**_holder_row(s, q, sid in ever), "shares": q, "percentage": pct[sid], "percentage_exact": 100.0 * q / total,
+        nom = sum(b["shares"] * cls[b["class_id"]]["face_value"] for b in by) if all(cls[b["class_id"]]["face_value"] for b in by) else None
+        rows.append({**_holder_row(s, q, sid in ever), "shares": q, "percentage": pct[sid], "percentage_exact": 100.0 * q / total, "nominal": nom,
                      "by_class": {b["class"]: b["shares"] for b in by}, "classes": by})
     class_pct = _pcts(dict(class_tot), total)
     class_rows = [{**_class_row(cls[c], class_tot.get(c, 0)), "percentage_of_all": class_pct.get(c, 0.0),

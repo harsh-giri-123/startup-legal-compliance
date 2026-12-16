@@ -14,6 +14,7 @@ from . import documents as DOC
 from . import directors as DIR
 from . import evidence as EV
 from . import meetings as MT
+from . import share_setup as SS
 from . import shares as SH
 from . import store as ST
 from .api import ID, route
@@ -191,6 +192,61 @@ def tx_put(h, ctx, cid, tid):
 def tx_act(h, ctx, cid, tid, action):
     con, kb, user, c = _args(ctx, cid)
     h.json(200, SH.transition(con, kb, user, c, tid, action, ctx["body"], ctx["ip"]))
+
+
+# ---- guided shareholding setup (server/share_setup.py): calculator, commit through the ledger, proposals, Excel reading
+@route("GET", f"/api/companies/{ID}/shareholders/setup")
+def setup_ctx(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, SS.context(ctx["con"], ctx["user"], c))
+
+
+@route("POST", f"/api/companies/{ID}/shareholders/setup/calculate")
+def setup_calc(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, SS.calculate(ctx["con"], c, ctx["body"]))
+
+
+@route("POST", f"/api/companies/{ID}/shareholders/setup")
+def setup_commit(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(201, SS.setup(con, kb, user, c, ctx["body"], ctx["ip"]))
+
+
+@route("GET", f"/api/companies/{ID}/shareholders/setup/read/{ID}")
+def setup_read(h, ctx, cid, did):
+    c = _co(ctx, cid)
+    h.json(200, SS.read_table(ctx["con"], h.app.db_path, ctx["user"], c, did))
+
+
+@route("GET", f"/api/companies/{ID}/shareholders/plans")
+def plan_list(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(200, {"plans": SS.plans(ctx["con"], c, include_closed=True)})
+
+
+@route("POST", f"/api/companies/{ID}/shareholders/plans")
+def plan_add(h, ctx, cid):
+    c = _co(ctx, cid)
+    h.json(201, SS.save_plan(ctx["con"], ctx["user"], c, ctx["body"], None, ctx["ip"]))
+
+
+@route("PUT", f"/api/companies/{ID}/shareholders/plans/{ID}")
+def plan_put(h, ctx, cid, pid):
+    c = _co(ctx, cid)
+    h.json(200, SS.save_plan(ctx["con"], ctx["user"], c, ctx["body"], pid, ctx["ip"]))
+
+
+@route("POST", f"/api/companies/{ID}/shareholders/plans/{ID}/discard")
+def plan_discard(h, ctx, cid, pid):
+    c = _co(ctx, cid)
+    h.json(200, SS.discard_plan(ctx["con"], ctx["user"], c, pid, ctx["ip"]))
+
+
+@route("POST", f"/api/companies/{ID}/share-transactions/preview")
+def tx_preview(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, SS.preview(con, kb, user, c, ctx["body"]))
 
 
 @route("POST", f"/api/companies/{ID}/share-classes")

@@ -101,7 +101,8 @@ draft ──submit──▶ proposed ──approve──▶ approved ──effec
 `#shareholders` has five sections (`#shareholders/overview`, `cap-table`, `holders`, `transactions`, `history`).
 There is also a transaction detail page (`#share-tx/{id}`) and a shareholder profile (`#shareholder/{id}`).
 
-- **+ Record Transaction** opens a type chooser. Buyback and cancellation are shown, disabled, as "Not available yet". Manual adjustments are shown only to administrators. Before the ledger starts, only the initial shareholding is offered, or the opening shareholding from the company profile.
+- **+ Record Transaction** opens "What would you like to do?" (add an investor, transfer, correct a record; buyback and cancellation shown disabled as "Not available yet"). Before the ledger starts, the guided setup at `#shareholders/setup` is used. See [10_shareholding_setup.md](10_shareholding_setup.md).
+- **Preview first.** New transactions show the server's before/after (`POST /share-transactions/preview`, always rolled back) before they are recorded.
 - **Forms** allow a new shareholder to be added inline. They link to the meeting and resolution that approved the transaction, and offer four stages: draft, submit for approval, approved, or already legally effective.
 - **Confirmation screen.** "Already effective" saves the transaction as awaiting approval and then opens the confirmation screen; the browser never invents an approval. The screen shows the server's before/after preview and needs an explicit confirmation tick. If the user closes it, the transaction stays saved and ownership is unchanged.
 - **The browser calculates nothing.** Every number, percentage, denominator, validation message and available action comes from the server.

@@ -113,8 +113,9 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
  q('[data-ct=txq-reset]').click();
  // the wizard: future types are shown but disabled
  btn('#main button', /\+ Record Transaction/).click();
- ok(await until(() => q('#dlg .ct-types')), 'transaction type chooser opens');
- ok(qa('#dlg .ct-type[disabled]').map(b => b.innerText).join('|').includes('Share buyback'), 'buyback shown as not available');
+ ok(await until(() => q('#dlg .ct-types') && /What would you like to do\?/.test(dlgText())), 'transaction chooser opens: "What would you like to do?"');
+ ok(['Add an investor', 'Transfer shares', 'Buy back shares', 'Cancel shares', 'Correct a record'].every(l => qa('#dlg .ct-type b').some(b => b.textContent === l)), 'chooser lists the five actions');
+ ok(qa('#dlg .ct-type[disabled]').map(b => b.innerText).join('|').includes('Buy back shares') && qa('#dlg .ct-type[disabled]').map(b => b.innerText).join('|').includes('Cancel shares'), 'buyback and cancellation shown as not available');
  // transfer more than the transferor holds is refused
  q('#dlg .ct-type[data-t=transfer]').click();
  fm = await until(() => q('#dlg form[data-ctform=tx]'));
@@ -127,12 +128,21 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
  btn('#main button', /\+ Record Transaction/).click(); await until(() => q('#dlg .ct-types'));
  q('#dlg .ct-type[data-t=allotment]').click();
  fm = await until(() => q('#dlg form[data-ctform=tx]'));
+ ok(/Add an investor/.test(q('#dlgt').textContent), 'guided "Add an investor" form');
  setv(fm, 'issue_method', 'private_placement'); setv(fm, 'issue_price', '100'); setv(fm, 'p0_new', 'Seed Fund LLP'); setv(fm, 'p0_qty', '3000');
  fm.querySelector('[name=status][value=proposed]').checked = true;
+ fm.requestSubmit();
+ ok(await until(() => /Before and after/.test(q('#dlg .ct-pv')?.innerText || '')), 'preview before recording');
+ ok(/Seed Fund LLP[\s\S]*20\.00%/.test(q('#dlg .ct-pv').innerText) && /15,000/.test(q('#dlg .ct-pv').innerText), 'preview: the investor would hold 20.00% of 15,000 shares');
+ const nTx = (await (await w.fetch(`/api/companies/${nexora}/share-transactions`)).json()).transactions.length;
+ ok(nTx === 3, 'a preview records nothing (' + nTx + ' transactions)');
+ ok(/Record transaction/.test(fm.querySelector('button.pri').textContent), 'button becomes "Record transaction"');
+ setFile(fm.querySelector('input[type=file]'), 'board-resolution.pdf', PDF, 'application/pdf');
  fm.requestSubmit();
  ok(await toast(/SH-004 saved – awaiting approval/), 'allotment recorded as awaiting approval: ' + q('#toast').textContent);
  ok(await until(() => w.location.hash.startsWith('#share-tx/') && /What changes if this becomes effective/.test(text())), 'transaction detail shows the effect preview');
  ok(/Seed Fund LLP[\s\S]*20\.00%/.test(text()), 'preview: new shareholder would hold 20.00%');
+ ok(await until(() => /SH-004 supporting document/.test(text())), 'document uploaded with the transaction is linked to it');
  await go('shareholders/cap-table'); await until(() => text().includes('Cap table today'));
  ok(/12,000/.test(text()) && !/Seed Fund/.test(qa('#main table')[0].innerText), 'awaiting approval does not change the cap table');
  w.history.back(); await until(() => btn('#main button', /Record approval/));
@@ -289,7 +299,7 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
  const alpha = qa('#cosel option').find(o => o.textContent.includes('Alpha')).value;
  cs.value = alpha; cs.dispatchEvent(new Event('change', {bubbles: true})); await sleep(300);
  await go('shareholders');
- ok(await until(() => text().includes('Start the share ledger') || text().includes('Current ownership')), 'other company shows its own register');
+ ok(await until(() => text().includes("Set up your company's shareholding") || text().includes('Current ownership')), 'other company shows its own register');
  ok(!text().includes('Kiran Rao') && !text().includes('Example Angel Investor'), 'no data from another company');
 
  // ---- template administration: a manager writes a template, a different reviewer approves it

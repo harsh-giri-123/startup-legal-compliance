@@ -181,11 +181,46 @@ legend{font-size:13px;color:var(--mute);padding:0 4px}
 .legend{display:flex;flex-wrap:wrap;gap:16px;margin-top:-6px}.legend>span{display:inline-flex;align-items:center;gap:6px}.dot.later{background:var(--mute)}
 .own{display:flex;height:14px;border-radius:999px;overflow:hidden;background:var(--surf2);margin:8px 0}.own i,.ownl i{display:block}
 .ownl{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;margin-bottom:12px}.ownl span{display:inline-flex;align-items:center;gap:6px}.ownl i{width:10px;height:10px;border-radius:3px}
-.s0{background:var(--btn)}.s1{background:var(--or)}.s2{background:var(--grn)}.s3{background:var(--mute)}
+:root{--k0:var(--btn);--k1:var(--or);--k2:var(--grn);--k3:var(--mute);--k4:light-dark(#6d4fd8,#a993ff);--k5:light-dark(#0b8ea0,#4fd0e0);--k6:light-dark(#c23b7a,#f27ab3);--k7:light-dark(#8a7a12,#d8c856)}
+.s0{background:var(--k0)}.s1{background:var(--k1)}.s2{background:var(--k2)}.s3{background:var(--k3)}.s4{background:var(--k4)}.s5{background:var(--k5)}.s6{background:var(--k6)}.s7{background:var(--k7)}
+/* shareholding: donut, overview and guided setup */
+.dn{--sz:168px;width:var(--sz);height:var(--sz);border-radius:50%;flex:none;display:grid;place-items:center;position:relative}
+.dn::before{content:"";position:absolute;inset:22%;border-radius:50%;background:var(--surf)}
+.dn span{position:relative;display:grid;text-align:center;font-size:var(--fs-sm);color:var(--mute);line-height:1.2}.dn b{font-size:18px;color:var(--ink)}
+.dnl{list-style:none;margin:0;padding:0;display:grid;gap:8px;min-width:0;flex:1 1 260px;max-width:560px}
+.dnl li{display:grid;grid-template-columns:10px minmax(0,1fr) auto auto;gap:10px;align-items:center;font-size:var(--fs-sm)}
+.dnl i{width:10px;height:10px;border-radius:3px}.dnl li>span:nth-child(2){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dnl .sm{min-width:70px;text-align:right}
+.ct-own{display:flex;gap:28px;align-items:center;margin:8px 0 12px;flex-wrap:wrap}
+.ct-two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:16px;margin-top:16px}.ct-two>.sec{margin:0}
+.ct-two+*{margin-top:var(--gap,16px)}
+@media(max-width:1000px){.ct-two{grid-template-columns:minmax(0,1fr)}}
+.ct-sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.ct-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.ct-hero{grid-template-columns:minmax(0,1fr)}}
+.ct-steps,.ss-steps{list-style:none;margin:0;padding:0;counter-reset:st}
+.ct-steps{display:grid;gap:12px}.ct-steps li{counter-increment:st;display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:10px}
+.ct-steps li::before{content:counter(st);grid-row:span 2;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--surf2);font-size:var(--fs-sm);font-weight:600}
+.ss-steps{display:flex;gap:8px;flex-wrap:wrap;margin:4px 0 16px}
+.ss-steps li{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border:1px solid var(--line);border-radius:999px;font-size:var(--fs-sm);color:var(--mute)}
+.ss-steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--surf2);font-weight:600}
+.ss-steps li[aria-current]{color:var(--ink);border-color:var(--brand,#087c60)}.ss-steps li[aria-current] span{background:var(--brand,#087c60);color:#fff}
+.ss-steps li.done span{background:var(--grnbg);color:var(--grn)}
+.ss-opts,.ss-tpls{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.ss-opt,.ss-tpl{display:grid;gap:6px;align-content:start;text-align:left;padding:14px;cursor:pointer;font:inherit;color:inherit;border:1px solid var(--line);position:relative}
+.ss-opt input{position:absolute;top:14px;right:14px}.ss-opt.off{opacity:.6;cursor:not-allowed}
+.ss-opt:has(input:checked),.ss-tpl[aria-pressed=true]{border-color:var(--brand,#087c60);box-shadow:0 0 0 1px var(--brand,#087c60)}
+.ss-opt:hover:not(.off),.ss-tpl:hover{border-color:var(--brand,#087c60)}.ss-tpl .own{margin:4px 0 0;height:8px}
+.ss-set{gap:16px;flex-wrap:wrap;align-items:flex-end}.ss-set>label{display:grid;gap:4px;font-size:var(--fs-sm)}.ss-set>label input{width:150px}.ss-set>.seg{align-self:flex-end}
+.ss-sum{display:flex;gap:28px;align-items:center;flex-wrap:wrap;margin:12px 0}.ss-sum .p4kv{flex:1;min-width:260px}
+[data-ssf][aria-invalid=true]{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+td input.num,td input[data-ssf=name]{width:100%;min-width:80px}td input[data-ssf=name]{min-width:150px}td select[data-ssf]{min-width:118px;width:100%}td input[data-ssf=investment]{min-width:100px}
+.ss-read{margin-top:12px}tr.flag td{background:var(--orbg)}
+.ss-miss{margin:8px 0 0;padding-left:18px}
+.chk[hidden]{display:none}
+.ct-pv:not(:empty){margin-top:12px;padding-top:4px;border-top:1px solid var(--line)}
 #toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:var(--btn);color:var(--btnink);padding:12px 16px;border-radius:12px;font-size:14px;box-shadow:0 8px 24px rgb(0 0 0/.2);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:50}
 #toast.show{opacity:1;transform:none}#toast.ok{border-left:4px solid var(--grn)}#toast.err{background:var(--red);color:#fff}
 @media(max-width:980px) and (min-width:901px),(max-width:600px){.sum,.grid3{grid-template-columns:minmax(0,1fr)}.stat b{font-size:22px}}
-}
 @media(max-width:600px){h1{font-size:23px}select,input[type=text],input[type=search],input[type=date],input[type=number],input:not([type]),input[type=email],input[type=password]{font-size:16px}.btn{min-height:42px}.grid2,.lg,.grid3{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:auto minmax(0,1fr) auto}.row .btn{grid-column:2/4;justify-self:start}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 /* Phase 2 account mode */
@@ -566,8 +601,9 @@ body[data-shell=boot] .mhead,body[data-shell=auth] .mhead,body[data-shell=boot] 
 <script src="phase2.js?v=4bede7ba0a"></script>
 <script src="phase3.js?v=27145220fb"></script>
 <script src="calendar.js?v=f898e9f6ee"></script>
-<script src="phase4.js?v=abcf7ffaaa"></script>
-<script src="captable.js?v=fe64152ee7"></script>
+<script src="phase4.js?v=14baaf9b31"></script>
+<script src="captable.js?v=851222c15d"></script>
+<script src="sharesetup.js?v=5fe9382489"></script>
 <script src="docgen.js?v=cb8e4f99fc"></script>
 <script src="releases.js?v=dbdd8c64b4"></script>
 <script src="events.js?v=369c3ae5f8"></script>

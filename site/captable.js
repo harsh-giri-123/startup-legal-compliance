@@ -1,11 +1,12 @@
 /* =====================================================================================
    Share ledger and dynamic cap table (account mode only). Loaded after phase4.js, attached through P4.ext.
-   Views: #shareholders[/overview|cap-table|holders|transactions|history], #shareholder/<id>, #share-tx/<id>.
+   Views: #shareholders[/overview|cap-table|holders|transactions|history|setup], #shareholder/<id>, #share-tx/<id>.
+   #shareholders/setup is the guided setup in sharesetup.js.
    Every figure here comes from the server (server/shares.py, share_reports.py): holdings, percentages, the
    denominator, validation and what each transaction changes. The browser never calculates ownership.
    ===================================================================================== */
 (() => {
-const UI = {asOf: '', txq: {}, cmp: {from: '', to: ''}, histAsOf: ''};
+const UI = {asOf: '', txq: {}, cmp: {from: '', to: ''}, histAsOf: '', ctq: '', ctcat: ''};
 const TABS = [['overview', 'Overview'], ['cap-table', 'Cap table'], ['holders', 'Shareholders'], ['transactions', 'Transactions'], ['history', 'Ownership history']];
 const TX_TONE = {draft: '', proposed: 'blu', approved: 'or', effective: 'gr', rejected: 'red', withdrawn: '', reversed: 'or'};
 const HOLDER_TONE = {active: 'gr', exited: '', no_shares: 'blu'};
@@ -34,14 +35,27 @@ const kv = (l, v) => `<div><dt>${esc(l)}</dt><dd>${v}</dd></div>`;
 /* ownership bar: each shareholder keeps the same colour on every view (order of the shareholder records) */
 function colourOf(id){
  const ids = (dash()?.contacts || []).map(c => c.id), i = ids.indexOf(id);
- return 's' + ((i < 0 ? ids.length : i) % 4);
+ return 's' + ((i < 0 ? ids.length : i) % 8);
 }
+/* donut: the server's percentages drawn as a ring (conic gradient); the legend carries the same figures as text */
+function donut(rows, o = {}){
+ rows = rows.filter(r => r.percentage > 0);
+ const size = o.size || 168, col = o.colour || (r => colourOf(r.id)), slot = c => `var(--k${c.slice(1)})`;
+ let at = 0;
+ const stops = rows.map(r => { const c = col(r), from = at; at += Number(r.percentage); return `${slot(c)} ${from}% ${Math.min(at, 100)}%`; });
+ if (at < 99.99) stops.push(`var(--surf2) ${at}% 100%`);
+ return `<div class="dn" role="img" aria-label="Ownership: ${esc(rows.map(r => `${r.name} ${pct(r.percentage)}`).join(', ') || 'none yet')}" style="--sz:${size}px;background:conic-gradient(${stops.join(',') || 'var(--surf2) 0 100%'})">
+  ${o.center ? `<span><b>${o.center[0]}</b>${esc(o.center[1])}</span>` : ''}</div>`;
+}
+window.CT = {donut: (rows, o = {}) => donut(rows, {colour: r => 's' + (rows.indexOf(r) % 8), ...o})};
+const legend = rows => `<ul class="dnl">${rows.filter(r => r.percentage > 0).map(r => `<li><i class="${colourOf(r.id)}"></i><span>${esc(r.name)}</span><b>${pct(r.percentage)}</b><span class="sm mute">${H.n0(r.shares)}</span></li>`).join('')}</ul>`;
 const ownBar = rows => { rows = rows.map(r => ({id: r.id || r.shareholder_id, name: r.name, percentage: r.percentage})).filter(r => r.percentage > 0);
  return `<div class="own" role="img" aria-label="Ownership: ${esc(rows.map(r => `${r.name} ${pct(r.percentage)}`).join(', '))}">${rows.map(r => `<i style="width:${r.percentage}%" class="${colourOf(r.id)}"></i>`).join('')}</div>
  <div class="ownl">${rows.map(r => `<span><i class="${colourOf(r.id)}"></i>${esc(r.name)} <b>${pct(r.percentage)}</b></span>`).join('')}</div>`; };
 
 /* ---------------- hub ---------------- */
 function shareholders(){
+ if (X.arg() === 'setup' && window.SSW) return window.SSW.view();
  const tab = TABS.some(([k]) => k === X.arg()) ? X.arg() : 'overview';
  const s = dash();
  const head = `<h1>Shareholders</h1><p class="lede">Who owns the company and how that changed. Ownership is worked out from recorded share transactions; it is never typed in.</p>`;
@@ -58,17 +72,18 @@ function shareholders(){
 function overview(s, m){
  const r = s.cap_table, cat = r.by_category || {}, cap = s.capital;
  if (!s.started) return startPanel(s, m);
- const pend = s.pending || [];
+ const pend = s.pending || [], plans = H.get('/shareholders/setup')?.plans || [];
  return `<div class="sum sum4">${H.card('users', r.holders, 'shareholders with shares', '#shareholders/holders')}${H.card('scale', H.n0(r.total_shares), 'shares issued', '#shareholders/cap-table')}
   ${H.card('building', pct(cat.founder?.percentage ?? 0), 'held by founders')}${H.card('check', pct(cat.investor?.percentage ?? 0), 'held by investors')}</div>
+ <div class="ct-two"><section class="card sec"><div class="sech"><h2>Current ownership</h2><a class="sm" href="#shareholders/cap-table">Full cap table</a></div>
+  ${r.rows.length ? `<div class="ct-own">${donut(r.rows, {center: [H.n0(r.total_shares), 'shares']})}${legend(r.rows)}</div>` : '<p class="empty">No shares issued yet.</p>'}
+  <p class="sm mute">${esc(r.denominator)}${r.last_change ? ` Last change ${esc(H.dS(r.last_change))}.` : ''}</p></section>
+ <section class="card sec"><div class="sech"><h2>Share capital</h2></div>${capital(cap)}</section></div>
  ${pend.length ? `<section class="card sec"><div class="sech"><h2>Not yet effective</h2><a class="sm" href="#shareholders/transactions" data-ct="txq" data-k="status" data-v="open">See all</a></div>${txTable(pend, false)}
   <p class="sm mute">Draft, awaiting approval and approved transactions do not change anyone's holding. Approval is not the same as legal effect: ownership changes only when a transaction is recorded as effective.</p></section>` : ''}
- <section class="card sec"><div class="sech"><h2>Current ownership</h2><span class="sm mute">${r.last_change ? `Last change ${esc(H.dS(r.last_change))}` : ''}</span></div>
-  ${r.rows.length ? ownBar(r.rows) : '<p class="empty">No shares issued yet.</p>'}
-  <p class="sm mute">${esc(r.denominator)}</p>
-  ${s.latest_change ? `<p class="sm">Latest change: <b>${esc(s.latest_change.ref)}</b> ${esc(s.latest_change.type_label)} on ${esc(H.dS(s.latest_change.date))} – ${esc(s.latest_change.summary)}</p>` : ''}</section>
- <section class="card sec"><div class="sech"><h2>Share capital</h2></div>${capital(cap)}</section>
- <section class="card sec"><div class="sech"><h2>Recent transactions</h2><a class="sm" href="#shareholders/transactions">All transactions</a></div>${txTable(s.recent || [], false)}</section>
+ <section class="card sec"><div class="sech"><h2>Recent activity</h2><a class="sm" href="#shareholders/transactions">All transactions</a></div>
+  ${s.latest_change ? `<p class="sm">Latest change: <b>${esc(s.latest_change.ref)}</b> ${esc(s.latest_change.type_label)} on ${esc(H.dS(s.latest_change.date))} – ${esc(s.latest_change.summary)}</p>` : ''}${txTable(s.recent || [], false)}</section>
+ ${plans.length ? `<section class="card sec"><div class="sech"><h2>Proposed structures</h2><a class="sm" href="#shareholders/setup">Open</a></div><p class="sm">${plans.map(p => esc(p.name)).join(', ')}. ${H.pill('Not effective', 'blu')} Proposals never change ownership.</p></section>` : ''}
  <section class="card sec"><div class="sech"><h2>Share-related compliance tasks</h2><a class="sm" href="#compliance">All tasks</a></div>${H.taskList(s.tasks, 'No open share-related tasks.')}
   <p class="sm mute">Tasks are created by the compliance engine when an allotment or transfer becomes effective, using its verified rules. Completing a task needs your confirmation; nothing is completed automatically.</p></section>`;
 }
@@ -78,34 +93,44 @@ function capital(cap){
  return `<dl class="p4kv">${rows.map(([l, v, h]) => `<div><dt>${esc(l)}</dt><dd>${v}</dd>${h ? `<dd class="sm mute">${esc(h)}</dd>` : ''}</div>`).join('')}</dl>${cap.note ? `<div class="banner">${esc(cap.note)}</div>` : ''}`;
 }
 function startPanel(s, m){
- const g = s.legacy;
- const legacy = g && g.rows.length ? `<h3>Option 1 – Use the shareholding in your company profile</h3><p>Your company profile already lists these holdings. Confirm them once as the opening shareholding, dated your incorporation date.</p>
+ const g = s.legacy, ctx = H.get('/shareholders/setup'), plans = ctx?.plans || [];
+ const steps = [['Company stage', 'Newly incorporated, already running, or still planning.'], ['Starting point', 'A common split, your company profile, or an Excel cap table.'],
+  ['Who owns what', 'Enter percentages or share numbers. We work out the exact shares.'], ['Review', 'Check everything, then confirm. Nothing is recorded before that.']];
+ const legacy = g && g.rows.length ? `<details><summary>Confirm the holdings in your company profile as they are</summary><p class="sm">Your company profile already lists these holdings. Confirm them once as the opening shareholding, dated your incorporation date.</p>
   ${H.tbl(['Shareholder', 'Shares', 'Ownership'], g.rows.map(x => `<tr>${H.td('Shareholder', esc(x.name))}${H.td('Shares', H.n0(x.shares), 'num')}${H.td('Ownership', x.percentage == null ? '—' : pct(x.percentage), 'num')}</tr>`), '')}
-  ${m && g.ready ? '<button class="btn pri" data-ct="opening">Confirm as opening shareholding</button>' : '<p class="sm mute">Add the number of shares each shareholder holds in Company Overview → Shareholders first.</p>'}` : '';
- return `<section class="card sec"><div class="sech"><h2>Start the share ledger</h2></div>
-  <p>Every later change (allotments and transfers) builds on a starting shareholding. Record it once.</p>
-  ${legacy}
-  ${!g || !g.rows.some(x => x.shares) ? `<h3>${legacy ? 'Option 2 – ' : ''}Record the initial shareholding</h3><p>The shares issued when the company was set up, for example to the subscribers to the Memorandum. You can add new shareholders as you go.</p>
-   ${m ? '<button class="btn pri" data-ct="record" data-t="initial_allotment">Record initial shareholding</button>' : ''}` : ''}
-  <p class="sm mute">Authorised capital is the maximum your Memorandum allows; issued capital is what has actually been issued; paid-up capital is what has been paid on it. They are tracked separately.</p></section>
-  <section class="card sec"><div class="sech"><h2>Share capital</h2></div>${capital(s.capital)}</section>`;
+  ${m && g.ready ? '<button class="btn" data-ct="opening">Confirm as opening shareholding</button>' : '<p class="sm mute">Add the number of shares each shareholder holds in Company Overview → Shareholders first, or use the guided setup above.</p>'}</details>` : '';
+ return `<section class="card sec ct-hero"><div><h2>Set up your company's shareholding</h2>
+  <p>Start with who owns what. Pick a common split such as 50/50, adjust it, and we turn it into exact share numbers, showing you any rounding before anything is saved.</p>
+  ${m ? `<div class="toolbar"><a class="btn pri" href="#shareholders/setup">Set up shareholding</a>${plans.length ? `<a class="btn" href="#shareholders/setup">Continue a proposal (${plans.length})</a>` : ''}</div>` : '<p class="sm mute">Someone who manages governance records for this company can set this up.</p>'}</div>
+  <ol class="ct-steps">${steps.map(([t, d]) => `<li><b>${esc(t)}</b><span class="sm">${esc(d)}</span></li>`).join('')}</ol></section>
+ ${m ? `<section class="card sec"><div class="sech"><h2>Other ways to start</h2></div>${legacy}
+  ${!g || !g.rows.some(x => x.shares) ? '<details><summary>Record the initial shareholding by hand</summary><p class="sm">The shares issued when the company was set up, for example to the subscribers to the Memorandum.</p><button class="btn" data-ct="record" data-t="initial_allotment">Record initial shareholding</button></details>' : ''}</section>` : ''}
+ <section class="card sec"><div class="sech"><h2>Share capital</h2></div>${capital(s.capital)}
+  <p class="sm mute">Authorised capital is the maximum your Memorandum allows; issued capital is what has actually been issued; paid-up capital is what has been paid on it. They are tracked separately.</p></section>`;
 }
 
 /* ---- cap table ---- */
 function capTab(s, m){
  const r = UI.asOf ? H.get(`/cap-table?as_of=${UI.asOf}`) : s.cap_table;
  const bar = `<div class="toolbar"><label>Ownership on <input type="date" data-ctf="asof" value="${esc(UI.asOf)}" max="${H.today()}"></label>${UI.asOf ? '<button class="btn sm ghost" data-ct="asof-clear">Today</button>' : ''}
-  <span class="grow"></span>${UI.asOf ? report('historical', 'Download', {as_of: UI.asOf}) : report('cap-table', 'Download')}</div>`;
+  <a class="sm" href="#shareholders/history">Compare two dates</a><span class="grow"></span>${UI.asOf ? report('historical', 'Download', {as_of: UI.asOf}) : report('cap-table', 'Download')}</div>`;
+ const cats = [...new Map((r?.rows || []).map(x => [x.category, x.category_label])).entries()];
+ const find = `<div class="toolbar ct-filter" role="search"><label>Search <input type="search" data-ctf="ctq" value="${esc(UI.ctq)}" placeholder="Shareholder name" maxlength="80"></label>
+  <label>Category <select data-ctf="ctcat"><option value="">All</option>${H.opt(cats, UI.ctcat)}</select></label></div>`;
+ const status = Object.fromEntries((s.contacts || []).map(c => [c.id, c]));
  if (r === undefined) return `<section class="card sec">${bar}${H.loading}</section>`;
  if (!r) return bar;
  const multi = r.multi_class;
- const heads = ['Shareholder', 'Category', ...(multi ? ['Class', 'Shares in class', '% of class'] : []), 'Shares', '% of all issued shares'];
- const rows = r.rows.map(x => `<tr>${H.td('Shareholder', `<a href="#shareholder/${esc(x.id)}">${esc(x.name)}</a>${x.sample ? ' ' + H.pill('Sample') : ''}`)}${H.td('Category', esc(x.category_label))}
+ const heads = ['Shareholder', 'Category', 'Status', ...(multi ? ['Class', 'Shares in class', '% of class'] : []), 'Shares', '% of all issued shares', 'Nominal value'];
+ const q = UI.ctq.trim().toLowerCase(), shown = r.rows.filter(x => (!q || x.name.toLowerCase().includes(q)) && (!UI.ctcat || x.category === UI.ctcat));
+ const rows = shown.map(x => `<tr>${H.td('Shareholder', `<span class="ct-sw ${colourOf(x.id)}"></span><a href="#shareholder/${esc(x.id)}">${esc(x.name)}</a>${x.sample ? ' ' + H.pill('Sample') : ''}`)}${H.td('Category', esc(x.category_label))}
+  ${H.td('Status', UI.asOf ? H.pill('Held on this date', 'gr') : status[x.id] ? H.pill(status[x.id].status_label, HOLDER_TONE[status[x.id].status] ?? '') : '—')}
   ${multi ? H.td('Class', x.classes.map(c => esc(c.class)).join('<br>')) + H.td('Shares in class', x.classes.map(c => H.n0(c.shares)).join('<br>'), 'num') + H.td('% of class', x.classes.map(c => pct(c.class_percentage)).join('<br>'), 'num') : ''}
-  ${H.td('Shares', H.n0(x.shares), 'num')}${H.td('% of all issued shares', `<b>${pct(x.percentage)}</b>`, 'num')}</tr>`);
- if (r.rows.length) rows.push(`<tr class="tot">${H.td('', '<b>Total issued</b>')}${H.td('', '')}${multi ? H.td('', '') + H.td('', '') + H.td('', '') : ''}${H.td('Shares', `<b>${H.n0(r.total_shares)}</b>`, 'num')}${H.td('', '<b>100.00%</b>', 'num')}</tr>`);
+  ${H.td('Shares', H.n0(x.shares), 'num')}${H.td('% of all issued shares', `<b>${pct(x.percentage)}</b>`, 'num')}${H.td('Nominal value', x.nominal == null ? '—' : H.rs(x.nominal), 'num')}</tr>`);
+ const nominal = r.rows.every(x => x.nominal != null) ? r.rows.reduce((a, x) => a + x.nominal, 0) : null;   // display sum of server figures, not an ownership calculation
+ if (r.rows.length) rows.push(`<tr class="tot">${H.td('', shown.length < r.rows.length ? `<b>Total issued</b> <span class="sm mute">(showing ${shown.length} of ${r.rows.length})</span>` : '<b>Total issued</b>')}${H.td('', '')}${H.td('', '')}${multi ? H.td('', '') + H.td('', '') + H.td('', '') : ''}${H.td('Shares', `<b>${H.n0(r.total_shares)}</b>`, 'num')}${H.td('', '<b>100.00%</b>', 'num')}${H.td('', nominal == null ? '' : `<b>${H.rs(nominal)}</b>`, 'num')}</tr>`);
  return `<section class="card sec"><div class="sech"><h2>${UI.asOf ? `Cap table on ${esc(H.dS(UI.asOf))}` : 'Cap table today'}</h2><span class="sm mute">${r.last_change ? `Reflects transactions effective up to ${esc(H.dS(r.last_change))}` : ''}</span></div>
-  ${bar}${r.rows.length ? ownBar(r.rows) : ''}
+  ${bar}${r.rows.length ? `<div class="ct-own">${donut(r.rows, {center: [H.n0(r.total_shares), 'shares']})}${legend(r.rows)}</div>${find}` : ''}
   ${H.tbl(heads, rows, UI.asOf ? 'No shares were issued on that date.' : 'No shares issued yet.')}
   <p class="sm"><b>Denominator:</b> ${esc(r.denominator)}${multi ? ' ' + esc(r.class_denominator) : ''} Percentages are rounded to two decimals; exact share counts are the basis.</p></section>
  <section class="card sec"><div class="sech"><h2>Share classes</h2>${m ? '<button class="btn sm" data-ct="cls">Add share class</button>' : ''}</div>
@@ -255,16 +280,24 @@ async function lists(){
  const md = H.cur()['/meetings'] || await L.api('GET', `${H.base()}/meetings`).then(r => (H.cur()['/meetings'] = r));
  return {meetings: (md.meetings || []).filter(m => m.status !== 'cancelled'), resolutions: (md.resolutions || []).filter(r => !['rejected', 'withdrawn'].includes(r.status))};
 }
+const ACTIONS = [
+ {k: 'investor', type: 'allotment', title: 'Add an investor', help: 'Issue new shares to an investor or anyone else. Everyone else\'s percentage goes down; their share count stays the same.'},
+ {k: 'transfer', type: 'transfer', title: 'Transfer shares', help: 'Move existing shares from one shareholder to another. The total number of shares does not change.'},
+ {k: 'buyback', type: 'buyback', title: 'Buy back shares', help: 'The company buys its own shares back and cancels them.', off: 'Not available yet: needs a verified legal workflow.'},
+ {k: 'cancel', type: 'reduction', title: 'Cancel shares', help: 'Reduce share capital by cancelling shares.', off: 'Not available yet: needs a verified legal workflow.'},
+ {k: 'correct', type: 'correction', title: 'Correct a record', help: 'Fix a figure recorded by mistake. Needs an explanation and approval; both entries stay in the history.', admin: true},
+];
 function pickType(s){
- const o = s.options, avail = s.started ? ['allotment', 'transfer', ...(s.can_admin ? ['correction'] : [])] : ['initial_allotment'];
- const cardT = (t, on) => `<button type="button" class="card ct-type" ${on ? `data-ct="record" data-t="${t}"` : 'disabled aria-disabled="true"'}><b>${esc(typeName(o, t))}</b><span class="sm">${esc(o.type_help[t] || '')}</span>${on ? '' : `<span>${H.pill('Not available yet')}</span>`}</button>`;
- L.dlg('Record a share transaction', `<div class="ct-types">${avail.map(t => cardT(t, true)).join('')}${o.not_available.map(t => cardT(t, false)).join('')}</div>
-  <p class="sm mute">Buybacks and cancellations need a verified legal workflow before they can be recorded here.${s.can_admin ? '' : ' Manual adjustments can be recorded by an administrator.'}</p>`);
+ if (!s.started){ location.hash = 'shareholders/setup'; return; }
+ const card = x => { const off = x.off || (x.admin && !s.can_admin ? 'An administrator can record corrections.' : '');
+  return `<button type="button" class="card ct-type" ${off ? 'disabled aria-disabled="true"' : `data-ct="record" data-t="${x.type}" data-intent="${x.k}"`}><b>${esc(x.title)}</b><span class="sm">${esc(x.help)}</span>${off ? `<span>${H.pill('Not available')} <span class="sm mute">${esc(off)}</span></span>` : ''}</button>`; };
+ L.dlg('What would you like to do?', `<div class="ct-types">${ACTIONS.map(card).join('')}</div>
+  <p class="sm mute">Each change shows you the shareholding before and after, then goes through draft, approval and effect. Ownership changes only when a transaction is effective. To undo an effective transaction, open it and use Reverse.</p>`);
 }
 function holderPick(name, label, holders, val, allowNew = true){
  return `<div class="ct-who">${L.sel(name, label, holders, val)}${allowNew ? `<label class="fld"><span>or a new shareholder</span><input name="${name}_new" maxlength="150" placeholder="Full name"></label>` : ''}</div>`;
 }
-async function txForm(type, t){
+async function txForm(type, t, intent){
  const s = H.cur()['/shareholders'] || await L.api('GET', `${H.base()}/shareholders`);
  const o = s.options, {meetings, resolutions} = await lists();
  const holders = s.contacts.map(h => [h.id, h.name]), cls = s.classes.filter(c => c.status === 'active' || c.id === t?.class_id).map(c => [c.id, `${c.name}${c.face_value != null ? ` (face value ${H.rs(c.face_value)})` : ''}`]);
@@ -284,11 +317,11 @@ async function txForm(type, t){
  let body = '';
  if (type === 'initial_allotment') body = `<div class="fgrid">${L.inp('transaction_date', 'Date (usually the incorporation date)', v.date || X.CUR()?.inc || '', 'type="date" required')}${L.inp('face_value', 'Face value per share (₹)', s.classes[0]?.face_value ?? 10, 'type="number" min="0.01" step="any" required')}</div>
   <h3>Initial shareholders</h3>${rows('holder', 4, cert)}`;
- else if (type === 'allotment') body = `<div class="fgrid">${dates('Allotment date', 'The date the Board allotted the shares.')}${clsSel}
+ else if (type === 'allotment') body = `${intent === 'investor' ? '<p class="sm">Enter the investor (or pick an existing shareholder), how many new shares they get and what they pay. You will see everyone\'s ownership before and after on the next step.</p>' : ''}<div class="fgrid">${dates('Allotment date', 'The date the Board allotted the shares.')}${clsSel}
   ${L.sel('issue_method', 'How are the shares issued?', H.pairs(o.issue_methods).filter(([k]) => k !== 'subscriber'), v.issue_method || '')}${L.inp('issue_price', 'Issue price per share (₹)', v.issue_price, 'type="number" min="0" step="any"', 'Face value plus any premium.')}
   ${L.sel('consideration_type', 'Consideration', H.pairs(o.consideration), v.consideration_type || 'cash')}${L.inp('consideration_amount', 'Total consideration (₹)', v.consideration_amount, 'type="number" min="0" step="any"')}
   ${L.inp('application_money_received_on', 'Application money received on', v.application_money_received_on, `type="date" max="${H.today()}"`)}</div>
-  <h3>Allottees</h3>${rows('allottee', 3, cert)}`;
+  <h3>${intent === 'investor' ? 'Investor' : 'Allottees'}</h3>${rows('allottee', intent === 'investor' && !t ? 1 : 3, cert)}`;
  else if (type === 'transfer'){ const fr = by('transferor')[0] || {}, to = by('transferee')[0] || {};
   body = `<div class="fgrid">${dates('Date the transfer was registered', 'The date the Board approved and registered the transfer.')}${clsSel}</div>
   <div class="fgrid">${holderPick('from', 'From (transferor)', holders, fr.shareholder_id, false)}${holderPick('to', 'To (transferee)', holders, to.shareholder_id)}
@@ -302,9 +335,12 @@ async function txForm(type, t){
  const stages = type === 'initial_allotment' ? '' : type === 'correction' ? '<input type="hidden" name="status" value="proposed">' : `<fieldset class="fld"><legend>Stage</legend><div class="chips">
   ${[['draft', 'Save as draft'], ['proposed', 'Submit for approval'], ['approved', 'Approved, not yet effective'], ['effective', 'Already legally effective']].map(([k, l]) => `<label class="chip"><input type="radio" name="status" value="${k}" ${(v.status || 'proposed') === k ? 'checked' : ''} ${t && !['draft', 'proposed'].includes(k) ? 'disabled' : ''}> ${l}</label>`).join('')}</div>
   <small>Ownership changes only when the transaction is effective. You will see what changes and confirm before it takes effect.</small></fieldset>`;
- const title = (t ? `Edit ${t.ref}: ` : '') + typeName(o, type);
- L.dlg(esc(title), `<form data-ctform="tx" data-type="${type}" data-id="${esc(t?.id || '')}">${body}${type === 'initial_allotment' || type === 'correction' ? '' : link}${type !== 'correction' ? H.ta('notes', 'Notes (optional)', v.notes, 'rows="2" maxlength="1000"') : ''}${t ? '' : stages}
-  <input type="hidden" name="request_id" value="${rid()}"><label class="chk" hidden data-dup><input type="checkbox" name="allow_duplicate" value="1"> <span>Yes, this is a separate transaction</span></label>${H.btns(t ? 'Save changes' : 'Continue')}</form>`);
+ const title = (t ? `Edit ${t.ref}: ` : '') + (intent === 'investor' && !t ? 'Add an investor' : typeName(o, type));
+ const guided = !t && type !== 'initial_allotment';
+ const doc = guided && s.can_upload !== false ? `<details><summary>Supporting document (optional)</summary>${H.field('file', type === 'transfer' ? 'For example the signed transfer deed (SH-4)' : 'For example the Board resolution or share certificate', '<input type="file" name="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg,.png">', 'Linked to the transaction once it is saved.')}</details>` : '';
+ L.dlg(esc(title), `<form data-ctform="tx" data-type="${type}" data-intent="${esc(intent || '')}" data-id="${esc(t?.id || '')}">${body}${type === 'initial_allotment' || type === 'correction' ? '' : link}${type !== 'correction' ? H.ta('notes', 'Notes (optional)', v.notes, 'rows="2" maxlength="1000"') : ''}${doc}${t ? '' : stages}
+  <div class="ct-pv" aria-live="polite"></div>
+  <input type="hidden" name="request_id" value="${rid()}"><label class="chk" hidden data-dup><input type="checkbox" name="allow_duplicate" value="1"> <span>Yes, this is a separate transaction</span></label>${H.btns(t ? 'Save changes' : guided ? 'Preview the change' : 'Continue')}</form>`);
 }
 function rowsRole(parts){
  const s = H.cur()['/shareholders'], holders = s.contacts.map(h => [h.id, h.name]);
@@ -313,8 +349,8 @@ function rowsRole(parts){
 }
 const num = v => v === '' || v == null ? null : Number(v);
 const nul = v => v === '' || v == null ? null : v;
-function txBody(type, d){
- const who = (k) => d[`${k}_new`] ? {new_holder: {shareholder_name: d[`${k}_new`].trim()}} : {shareholder_id: nul(d[k])};
+function txBody(type, d, intent){
+ const who = (k) => d[`${k}_new`] ? {new_holder: {shareholder_name: d[`${k}_new`].trim(), ...(intent === 'investor' ? {holder_category: 'investor'} : {})}} : {shareholder_id: nul(d[k])};
  const b = {transaction_type: type, transaction_date: d.transaction_date, effective_date: nul(d.effective_date), share_class_id: nul(d.share_class_id), notes: nul(d.notes),
   meeting_id: nul(d.meeting_id), resolution_id: nul(d.resolution_id), approval_details: nul(d.approval_details), reference: nul(d.reference), request_id: d.request_id, allow_duplicate: !!(d.allow_duplicate || []).length};
  if (type === 'transfer'){
@@ -355,7 +391,7 @@ document.addEventListener('click', async e => {
   else if (a === 'txq'){ UI.txq = {[t.dataset.k]: t.dataset.v}; }
   else if (a === 'txq-reset'){ UI.txq = {}; X.render(); }
   else if (a === 'asof-clear'){ UI.asOf = ''; X.render(); }
-  else if (a === 'record'){ const s = C['/shareholders'] || await L.api('GET', `${B}/shareholders`); if (t.dataset.t) await txForm(t.dataset.t); else pickType(s); }
+  else if (a === 'record'){ const s = C['/shareholders'] || await L.api('GET', `${B}/shareholders`); if (t.dataset.t) await txForm(t.dataset.t, null, t.dataset.intent); else pickType(s); }
   else if (a === 'opening') H.dialogYes('Confirm opening shareholding', '<p>Record the shareholding in your company profile as the starting point of the share ledger, dated your incorporation date. From then on, holdings change only through recorded transactions.</p>', 'Confirm', async () => { const r = await L.api('POST', `${B}/share-transactions/opening`, {request_id: rid()}); await done('Share ledger started.', r.event); });
   else if (a === 'snap') H.dialogYes('Take a snapshot', '<p>Save a read-only copy of today\'s shareholding. Snapshots are compared with the ledger to show any later back-dated changes.</p>', 'Take snapshot', async () => { await L.api('POST', `${B}/shareholders/snapshots`, {}); await done('Snapshot saved.'); });
   else if (a === 'sh-add' || a === 'sh-edit'){ const s = C['/shareholders'] || await L.api('GET', `${B}/shareholders`), h = id ? C[`/shareholders/${id}`].holder : {};
@@ -384,7 +420,15 @@ document.addEventListener('click', async e => {
 document.addEventListener('change', e => {
  const t = e.target; if (!window.P2?.on || !X) return;
  if (t.dataset.ctf === 'asof'){ UI.asOf = t.value; X.render(); }
+ if (t.dataset.ctf === 'ctcat'){ UI.ctcat = t.value; X.render(); }
  if (t.closest('[data-ctform="hist-rep"]') && t.name === 'as_of'){ UI.histAsOf = t.value; X.render(); }
+});
+document.addEventListener('input', e => {
+ const pf = e.target.closest?.('form[data-ctform="tx"][data-previewed="1"]');
+ if (pf && e.target.type !== 'file'){ pf.dataset.previewed = ''; pf.querySelector('.ct-pv').innerHTML = '<p class="sm mute">Changed – preview again before recording.</p>'; const b = pf.querySelector('button.pri'); if (b) b.textContent = 'Preview the change'; }
+ const t = e.target; if (t.dataset?.ctf !== 'ctq' || !X) return;
+ UI.ctq = t.value; clearTimeout(UI.ctt);
+ UI.ctt = setTimeout(() => { const pos = t.selectionStart; X.render(); const n = document.querySelector('[data-ctf=ctq]'); if (n){ n.focus(); n.setSelectionRange(pos, pos); } }, 200);
 });
 document.addEventListener('submit', async e => {
  const f = e.target.closest('[data-ctform]'); if (!f || !window.P2?.on) return;
@@ -403,12 +447,24 @@ document.addEventListener('submit', async e => {
   }
   else if (k === 'cls'){ const body = {...d, face_value: num(d.face_value)}; if (f.face_value?.disabled) delete body.face_value; if (id) await L.api('PUT', `${B}/share-classes/${id}`, body); else await L.api('POST', `${B}/share-classes`, body); close(); await done('Share class saved.'); }
   else if (k === 'tx'){
-   const type = f.dataset.type, body = txBody(type, d);
+   const type = f.dataset.type, body = txBody(type, d, f.dataset.intent);
    if (id){ await L.api('PUT', `${B}/share-transactions/${id}`, body); close(); await done('Changes saved.'); return; }
+   const pvBox = f.querySelector('.ct-pv');
+   if (type !== 'initial_allotment' && f.dataset.previewed !== '1'){        // step 1: the server's before/after, nothing saved
+    const pv = await L.api('POST', `${B}/share-transactions/preview`, body);
+    pvBox.innerHTML = `<h3>Before and after</h3>${previewTable(pv)}${(pv.warnings || []).map(w => `<div class="banner">${esc(w)}</div>`).join('')}
+     <p class="sm mute">This is a preview. Nothing is saved until you record it${type === 'correction' ? '' : ', and ownership changes only when the transaction is effective'}.</p>`;
+    f.dataset.previewed = '1'; btn.textContent = 'Record transaction'; err && (err.innerHTML = '');
+    pvBox.scrollIntoView({block: 'nearest'}); return;
+   }
    const want = d.status || 'proposed';
    body.status = type === 'initial_allotment' ? 'effective' : want === 'effective' ? 'proposed' : want;   // "already effective" is confirmed on the next screen
    const r = await L.api('POST', `${B}/share-transactions`, body);
    if (r.warnings?.length) X.toast(r.warnings.join(' '), 'warn');
+   if (f.querySelector('input[type=file]')?.files[0]){
+    try { await H.uploadFile(f, {doc_type: type === 'transfer' ? 'share_transfer' : 'share_certificate', title: `${r.ref} supporting document`, link_type: 'share_transaction', link_id: r.id}); }
+    catch (x) { X.toast(`${r.ref} is saved, but the document was not uploaded: ${x.message}`, 'warn'); }
+   }
    H.cur()['/shareholders'] = undefined; delete H.cur()['/shareholders'];
    if (type === 'initial_allotment'){ close(); await done('Initial shareholding recorded.', r.event); location.hash = 'shareholders/cap-table'; }
    else if (want === 'effective'){ await H.done(`${r.ref} saved.`); await confirmEffective(r.id, `${r.ref} is saved as awaiting approval. Check the change below and confirm to make it legally effective. If you close this, it stays saved and ownership is unchanged.`); }
