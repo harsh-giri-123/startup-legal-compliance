@@ -11,10 +11,12 @@ from . import corporate_events as CE
 from . import doc_templates as TPL
 from . import docgen as GEN
 from . import documents as DOC
+from . import decisions as DEC
 from . import directors as DIR
 from . import evidence as EV
 from . import founders as FO
 from . import meetings as MT
+from . import resolution_templates as RT
 from . import shares as SH
 from . import store as ST
 from .api import ID, route
@@ -525,3 +527,68 @@ def adm_ver_act(h, ctx, vid, action):
 def adm_tpl_put(h, ctx, tid):
     TPL.get_template(ctx["con"], tid)
     raise ST.Forbidden("Templates are changed through their versions: edit the draft version, or create a new version.")
+
+
+# ---------------------------------------------------------------- guided resolutions, decisions, meeting sources
+@route("GET", f"/api/companies/{ID}/resolutions/overview")
+def res_overview(h, ctx, cid):
+    h.json(200, DEC.overview(*_args(ctx, cid)))
+
+
+@route("GET", f"/api/companies/{ID}/resolutions/templates")
+def res_templates(h, ctx, cid):
+    h.json(200, RT.catalogue(ctx["con"], _co(ctx, cid)))
+
+
+@route("POST", f"/api/companies/{ID}/resolutions/draft")
+def res_draft(h, ctx, cid):
+    h.json(200, RT.draft(ctx["con"], _co(ctx, cid), ctx["body"]))
+
+
+@route("GET", f"/api/companies/{ID}/decisions")
+def dec_list(h, ctx, cid):
+    h.json(200, {"decisions": DEC.listing(ctx["con"], _co(ctx, cid))})
+
+
+@route("POST", f"/api/companies/{ID}/decisions")
+def dec_add(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(201, DEC.detail(con, user, c, DEC.create(con, user, c, ctx["body"], ctx["ip"])))
+
+
+@route("GET", f"/api/companies/{ID}/decisions/{ID}")
+def dec_get(h, ctx, cid, did):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, DEC.detail(con, user, c, did))
+
+
+@route("PUT", f"/api/companies/{ID}/decisions/{ID}")
+def dec_put(h, ctx, cid, did):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, DEC.update(con, user, c, did, ctx["body"], ctx["ip"]))
+
+
+@route("POST", f"/api/companies/{ID}/decisions/{ID}/convert")
+def dec_convert(h, ctx, cid, did):
+    con, kb, user, c = _args(ctx, cid)
+    rid = DEC.convert(con, kb, user, c, did, ctx["body"], ctx["ip"])
+    h.json(201, MT.resolution_detail(con, kb, user, c, rid))
+
+
+@route("POST", f"/api/companies/{ID}/decisions/{ID}/documents")
+def dec_doc(h, ctx, cid, did):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, DEC.attach_document(con, user, c, did, ctx["body"].get("document_id"), ctx["ip"]))
+
+
+@route("GET", f"/api/companies/{ID}/meeting-sources")
+def src_list(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, {"sources": DEC.sources(con, user, c, _q(ctx, "meeting_id", 32)), "types": DEC.SOURCE_TYPES,
+                 "available": sorted(DEC.SOURCE_AVAILABLE)})
+
+
+@route("POST", f"/api/companies/{ID}/meeting-sources")
+def src_add(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(201, DEC.add_source(con, user, c, ctx["body"], ctx["ip"]))

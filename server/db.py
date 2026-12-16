@@ -18,7 +18,8 @@ SCHEMA_DOCGEN = os.path.join(ROOT, "db", "docgen_schema.sql")
 SCHEMA_RELEASES = os.path.join(ROOT, "db", "release_schema.sql")
 SCHEMA_EVENTS = os.path.join(ROOT, "db", "events_schema.sql")
 SCHEMA_FOUNDERS = os.path.join(ROOT, "db", "founders_schema.sql")
-SCHEMA_VERSION = 9   # 9 = proposed founder ownership (planning tables only; the share ledger is unchanged); 8 = corporate events engine (event lifecycle, per-subscriber processing outbox, history, relationships); 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
+SCHEMA_DECISIONS = os.path.join(ROOT, "db", "decisions_schema.sql")
+SCHEMA_VERSION = 10  # 10 = company decisions, meeting sources and guided resolution fields; 9 = proposed founder ownership (planning tables only; the share ledger is unchanged); 8 = corporate events engine (event lifecycle, per-subscriber processing outbox, history, relationships); 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
                      # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
@@ -57,6 +58,9 @@ SHARE_CLASS_COLS = {"class_code": "TEXT", "currency": "TEXT DEFAULT 'INR'", "liq
 SHARE_PARTY_COLS = {"consideration_amount": "REAL"}
 SNAPSHOT_COLS = {"snapshot_type": "TEXT DEFAULT 'transaction'", "class_totals_json": "TEXT", "requested_by": "TEXT"}
 ORGANISATION_COLS = {"slug": "TEXT", "status": "TEXT NOT NULL DEFAULT 'active'", "settings_json": "TEXT", "updated_at": "TEXT"}
+# Schema v10: resolutions gain where they came from (decision, template) and a review request. All nullable.
+RESOLUTION_COLS = {"decision_id": "TEXT REFERENCES company_decisions(id) ON DELETE SET NULL", "template_id": "TEXT", "template_version": "TEXT",
+                   "review_requested_at": "TEXT", "review_requested_by": "TEXT", "updated_by": "TEXT"}
 SESSION_COLS = {"auth_kind": "TEXT NOT NULL DEFAULT 'oidc'", "kc_sid": "TEXT", "kc_sub": "TEXT", "tokens_sealed": "TEXT",
                 "access_expires_at": "TEXT"}
 # Schema v6: generated documents gain the template version, review workflow, version chain and filing details.
@@ -501,8 +505,10 @@ def migrate(path: str, kb) -> None:
         _upgrade_events(con)
         with open(SCHEMA_FOUNDERS, encoding="utf-8") as f:     # v9: new tables only; nothing existing is touched
             con.executescript(f.read())
+        with open(SCHEMA_DECISIONS, encoding="utf-8") as f:    # v10: new tables; resolutions gain nullable columns below
+            con.executescript(f.read())
         with transaction(con):
-            for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS)):
+            for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS), ("resolutions", RESOLUTION_COLS)):
                 have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}
                 for col, typ in extra.items():
                     if col not in have:

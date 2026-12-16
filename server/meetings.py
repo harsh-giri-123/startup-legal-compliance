@@ -26,6 +26,13 @@ MINUTES_STATUS = {"draft": "Draft", "in_review": "In review", "approved": "Appro
 RES_STATUS = {"draft": "Draft", "awaiting_approval": "Awaiting approval", "approved": "Approved", "rejected": "Rejected",
               "withdrawn": "Withdrawn", "executed": "Signed / executed"}
 DRAFT_HEADER = "DRAFT – SUBJECT TO REVIEW"
+# What a founder sees. The stored status is unchanged; "Awaiting review" is a draft with a review request.
+RES_STAGE = {"draft": "Draft", "review": "Awaiting review", "awaiting_approval": "Ready for approval", "approved": "Approved",
+             "executed": "Completed", "rejected": "Rejected", "withdrawn": "Withdrawn"}
+
+
+def res_stage(r):
+    return "review" if r["status"] == "draft" and r["review_requested_at"] else r["status"]
 TIME_RE = r"^([01][0-9]|2[0-3]):[0-5][0-9]$"
 
 
@@ -109,6 +116,8 @@ def _rrow(r, meetings=None):
             "status": r["status"], "status_label": RES_STATUS[r["status"]], "approval_date": r["approval_date"], "votes_for": r["votes_for"],
             "votes_against": r["votes_against"], "votes_abstain": r["votes_abstain"], "reference": r["reference"], "meeting_id": r["meeting_id"],
             "meeting": (meetings or {}).get(r["meeting_id"]), "sample": bool(r["is_sample"]),
+            "stage": res_stage(r), "stage_label": RES_STAGE[res_stage(r)], "review_requested_at": r["review_requested_at"],
+            "decision_id": r["decision_id"], "template_id": r["template_id"], "template_version": r["template_version"], "created_at": r["created_at"],
             "creates_filing_events": bool(subj.get("events")) or r["resolution_type"] == "special"}
 
 
@@ -578,6 +587,15 @@ def _res_fields(con, company, data, e, partial=False):
         f["content"] = S.clean_text(data.get("content"), "content", e, max_len=20000, multiline=True)
     if has("reference"):
         f["reference"] = S.clean_text(data.get("reference"), "reference", e, max_len=80)
+    if has("decision_id") and data.get("decision_id"):
+        if not D.row(con, "SELECT 1 FROM company_decisions WHERE id = ? AND company_id = ?", (str(data["decision_id"]), company["id"])):
+            e["decision_id"] = "That decision is not on this company's record."
+        f["decision_id"] = str(data["decision_id"])
+    if has("template_id") and data.get("template_id"):
+        from . import resolution_templates as RT
+        if data["template_id"] not in RT.BY_ID:
+            e["template_id"] = "Unknown template."
+        f["template_id"], f["template_version"] = data["template_id"], RT.VERSION
     if has("meeting_id"):
         mid = data.get("meeting_id") or None
         if mid and not D.row(con, "SELECT 1 FROM meetings WHERE id = ? AND company_id = ?", (mid, company["id"])):
@@ -609,12 +627,15 @@ def create_resolution(con, kb, user, company, data, ip=None, sample=False):
     with D.transaction(con):
         rid = D.new_id()
         cols = {"id": rid, "company_id": company["id"], **f, "status": "draft", "is_sample": 1 if sample else 0,
+                "review_requested_at": D.now() if data.get("request_review") and not sample else None,
+                "review_requested_by": user["id"] if user and data.get("request_review") and not sample else None,
                 "created_by": user["id"] if user else None, "created_at": D.now(), "updated_at": D.now()}
         con.execute(f"INSERT INTO resolutions({', '.join(cols)}) VALUES ({','.join('?' * len(cols))})", tuple(cols.values()))
         if data.get("agenda_item_id") and f.get("meeting_id"):
             con.execute("UPDATE meeting_agenda_items SET resolution_id = ? WHERE id = ? AND meeting_id = ?", (rid, data["agenda_item_id"], f["meeting_id"]))
         if not sample:
-            D.audit(con, user["id"], company["id"], "resolution.created", "resolution", rid, {"type": f["resolution_type"]}, ip)
+            D.audit(con, user["id"], company["id"], "resolution.created", "resolution", rid,
+                    {"type": f["resolution_type"], "template": f.get("template_id"), "decision": f.get("decision_id")}, ip)
     return rid
 
 
@@ -634,7 +655,55 @@ def resolution_detail(con, kb, user, company, rid):
         tasks = record_tasks(con, kb, user, company, rid)
     return {"resolution": out, "documents": DOC.for_records(con, company, [("resolution", rid)]), "tasks": tasks,
             "events": CE.listing(con, company, "resolution", rid), "can_manage": AC.can(con, user, company, "governance.manage"),
-            "options": options(con, company["id"])}
+            "options": options(con, company["id"]), "process": _res_process(con, r, tasks), "people": _res_people(con, r),
+            "decision": _res_decision(con, r), "template": _res_template(r)}
+
+
+def _name(con, uid):
+    u = D.row(con, "SELECT name, email FROM users WHERE id = ?", (uid,)) if uid else None
+    return (u["name"] or u["email"]) if u else None
+
+
+def _res_people(con, r):
+    """Who created, edited, asked for review and recorded each step (from the record and the audit trail)."""
+    acts = {a["action"]: a for a in D.rows(con, "SELECT action, user_id, at FROM audit_log WHERE entity = 'resolution' AND entity_id = ? ORDER BY at", (r["id"],))}
+    pick = lambda k: {"by": _name(con, acts[k]["user_id"]), "at": acts[k]["at"]} if k in acts else None
+    return {"created": {"by": _name(con, r["created_by"]), "at": r["created_at"]},
+            "edited": {"by": _name(con, r["updated_by"]), "at": r["updated_at"]} if r["updated_by"] else None,
+            "review_requested": {"by": _name(con, r["review_requested_by"]), "at": r["review_requested_at"]} if r["review_requested_at"] else None,
+            "sent_for_approval": pick("resolution.submit"), "approval_recorded": pick("resolution.approve"), "executed": pick("resolution.execute")}
+
+
+def _res_process(con, r, tasks):
+    """The legal process in separate steps. Approval never marks filing done; filing follows the compliance tasks."""
+    st = r["status"]
+    passed = st in ("approved", "executed")
+    open_tasks = [t for t in tasks if t.get("status") not in ("completed", "not_required")]
+    stop = st in ("rejected", "withdrawn")
+    steps = [("drafting", "Drafting", "done" if st != "draft" or r["review_requested_at"] else "current"),
+             ("review", "Internal review", "done" if st != "draft" else ("current" if r["review_requested_at"] else "todo")),
+             ("approval", "Corporate approval", "done" if passed else ("stopped" if stop else ("current" if st == "awaiting_approval" else "todo"))),
+             ("execution", "Signed / executed", "done" if st == "executed" else ("current" if st == "approved" else "todo")),
+             ("filing", "Filing", ("none" if not tasks else "done" if not open_tasks else "current") if passed else "todo"),
+             ("complete", "Complete", "done" if st == "executed" and not open_tasks else "todo")]
+    return {"steps": [{"key": k, "label": l, "state": "stopped" if stop and s == "todo" else s} for k, l, s in steps],
+            "open_filing_tasks": len(open_tasks),
+            "note": "Approval records your company's internal decision. Any filing with the Registrar is tracked separately as a compliance task, "
+                    "and is only created where the compliance rules say it applies."}
+
+
+def _res_decision(con, r):
+    d = D.row(con, "SELECT id, ref_no, title, status FROM company_decisions WHERE id = ?", (r["decision_id"],)) if r["decision_id"] else None
+    return {"id": d["id"], "ref": f"DEC-{d['ref_no']:03d}", "title": d["title"], "status": d["status"]} if d else None
+
+
+def _res_template(r):
+    if not r["template_id"]:
+        return None
+    from . import resolution_templates as RT
+    t = RT.BY_ID.get(r["template_id"])
+    return {"id": r["template_id"], "version": r["template_version"], "name": t["name"] if t else r["template_id"],
+            "review_status": RT.REVIEW_STATUS, "review_note": RT.REVIEW_NOTE}
 
 
 def update_resolution(con, kb, user, company, rid, data, ip=None):
@@ -650,12 +719,13 @@ def update_resolution(con, kb, user, company, rid, data, ip=None):
     changed = {k: v for k, v in f.items() if r[k] != v}
     if changed:
         with D.transaction(con):
-            con.execute(f"UPDATE resolutions SET {', '.join(k + ' = ?' for k in changed)}, updated_at = ? WHERE id = ?", (*changed.values(), D.now(), rid))
+            con.execute(f"UPDATE resolutions SET {', '.join(k + ' = ?' for k in changed)}, updated_by = ?, updated_at = ? WHERE id = ?",
+                        (*changed.values(), user["id"], D.now(), rid))
             D.audit(con, user["id"], company["id"], "resolution.updated", "resolution", rid, {"fields": sorted(changed)}, ip)
     return resolution_detail(con, kb, user, company, rid)
 
 
-RES_FLOW = {"submit": ({"draft"}, "awaiting_approval"), "approve": ({"draft", "awaiting_approval"}, "approved"),
+RES_FLOW = {"review": ({"draft"}, "draft"), "submit": ({"draft"}, "awaiting_approval"), "approve": ({"draft", "awaiting_approval"}, "approved"),
             "reject": ({"draft", "awaiting_approval"}, "rejected"), "withdraw": ({"draft", "awaiting_approval"}, "withdrawn"),
             "execute": ({"approved"}, "executed")}
 
@@ -669,6 +739,15 @@ def resolution_action(con, kb, user, company, rid, action, data, ip=None, sample
     if action not in RES_FLOW:
         raise S.ValidationError({"action": "Unknown action."})
     allowed, new = RES_FLOW[action]
+    if action == "review":
+        if r["review_requested_at"]:
+            raise S.ValidationError({"status": "A review has already been requested."})
+        with D.transaction(con):
+            con.execute("UPDATE resolutions SET review_requested_at = ?, review_requested_by = ?, updated_at = ? WHERE id = ?",
+                        (D.now(), user["id"], D.now(), rid))
+            T.history(con, company["id"], None, user["id"], "resolution.review", "draft", "draft", f"{r['title']}: review requested", {"resolution": rid})
+            D.audit(con, user["id"], company["id"], "resolution.review_requested", "resolution", rid, None, ip)
+        return resolution_detail(con, kb, user, company, rid)
     if r["status"] not in allowed:
         raise S.ValidationError({"status": f"This can't be done while the resolution is '{RES_STATUS[r['status']]}'."})
     e = {}

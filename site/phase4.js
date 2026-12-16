@@ -109,7 +109,7 @@ const bar = rows => `<div class="own" role="img" aria-label="Ownership: ${esc(ro
 
 /* helpers shared with extensions (site/captable.js) */
 P4.h = {get, done, base, cur, qs, loading, esc, dS, n0, rs, pill, st, card, can, taskList, today, tbl, td, opt, pairs, field, ta, btns, docLink, eventsList, docsList, bar,
- dialogYes: (...a) => dialogYes(...a)};
+ dialogYes: (...a) => dialogYes(...a), uploadFile: (...a) => uploadFile(...a)};
 
 /* ---------------- views ---------------- */
 const VIEWS = {};
@@ -398,6 +398,7 @@ async function act(a, t, e){
   else if (a === 'min-edit'){ const mm = D[`/meetings/${X.arg()}`].minutes[0];
    L.dlg('Edit minutes', `<form data-p4form="min-save">${ta('content', 'Minutes', mm.content, 'rows="18" required maxlength="100000" class="mono"')}${L.inp('change_note', 'What changed?', '', 'maxlength="300"')}${mm.status !== 'draft' ? '<p class="sm mute">Saving creates a new draft version that needs approval again.</p>' : ''}${btns('Save new version')}</form>`); }
   else if (a === 'min-signed') L.dlg('Upload signed minutes', `<form data-p4form="min-signed">${field('file', 'Signed copy', '<input type="file" name="file" required accept=".pdf,.jpg,.jpeg,.png">', 'PDF or a scan, up to 10 MB.')}${btns('Upload')}</form>`);
+  else if (a === 'res-add' && window.RSW){ window.RSW.start({meeting_id: t.dataset.meeting || null}); }   // guided creation (resolutions.js)
   else if (a === 'res-add' || a === 'res-edit'){
    const md = D['/meetings'] || await L.api('GET', `${B}/meetings`), o = md.options, r = a === 'res-edit' ? D[`/resolutions/${X.arg()}`].resolution : {meeting_id: t.dataset.meeting || ''};
    const ms = (md.meetings || []).filter(m => m.status !== 'cancelled');
