@@ -46,8 +46,9 @@ async function loadUnread(){
 function drawBell(){
  if (!window.P2.user) return;
  let b = document.getElementById('bell');
- if (!b){ b = document.createElement('a'); b.id = 'bell'; b.href = '#notifications'; b.className = 'bell'; document.querySelector('.co')?.append(b); }
+ if (!b){ b = document.createElement('a'); b.id = 'bell'; b.href = '#notifications'; b.className = 'bell'; (document.getElementById('tbell') || document.querySelector('.co'))?.append(b); }   // top bar (site/orgswitch.js) when present
  b.innerHTML = `${X.ic('bell')}<span>Notifications</span>${N.unread ? `<span class="n" aria-label="${N.unread} unread">${N.unread}</span>` : ''}`;
+ b.title = N.unread ? `Notifications: ${N.unread} unread` : 'Notifications';
  b.classList.toggle('on', location.hash === '#notifications');
 }
 

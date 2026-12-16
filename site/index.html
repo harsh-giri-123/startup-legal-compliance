@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
+<!-- Documentation button in the top bar (site/orgswitch.js): set the address here; it is hidden while empty. -->
+<meta name="lot-docs-url" content="">
 <script>try{const t=localStorage.getItem('lot.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Legally on Track</title>
 <link rel="icon" href="favicon/favicon.ico" sizes="32x32">
@@ -267,14 +269,18 @@ table.stack select,table.stack input[type=time]{min-height:34px;max-width:100%}
 .reldl dt{color:var(--mute)}.reldl dd{margin:0}
 .relh{font-size:15px;margin:18px 0 6px}
 .linkbtn{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
-/* organisation switcher of platform administrators (site/orgswitch.js) */
+/* Top bar of the signed-in workspace (site/orgswitch.js), left to right: breadcrumb | platform view · organisation ·
+   Documentation · bell | account. One control height (--ctl-h-sm), borders instead of shadows, existing colour tokens. */
 .app{grid-template-rows:auto minmax(0,1fr)}.side{grid-row:1/3}#topbar{grid-column:2;grid-row:1}main{grid-column:2;grid-row:2}
-#topbar{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:10px clamp(16px,4vw,48px);border-bottom:1px solid var(--line);background:var(--surf);position:sticky;top:0;z-index:6}
+#topbar{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);min-height:56px;padding:8px var(--page-pad);border-bottom:1px solid var(--line);background:var(--surf);position:sticky;top:0;z-index:6}
 body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
-.pvflag{margin-right:auto;font-size:13px;font-weight:500;color:var(--or);background:var(--orbg);border-radius:999px;padding:4px 10px}.pvrole{margin-right:auto}
-.orgsw{position:relative;display:flex;align-items:center;gap:10px;min-width:0}
-.orgsw-l{font-size:13px;color:var(--mute)}
-.orgsw-b{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surf);color:var(--ink);border-radius:10px;padding:6px 10px 6px 12px;min-height:38px;max-width:320px;cursor:pointer;font:inherit;font-size:15px;font-weight:500;transition:border-color .15s,background .15s}
+.tcrumb{flex:1 1 0;margin:0;font-size:var(--fs-xs);color:var(--mute);display:flex;gap:6px;min-width:0;overflow:hidden;white-space:nowrap}.tcrumb [aria-current]{color:var(--ink);font-weight:500}
+.tright{flex:0 1 auto;display:flex;align-items:center;gap:var(--sp-2);min-width:0}.tright>*{flex:none}
+.pvflag{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;border-radius:var(--r-sm);background:var(--orbg);color:var(--or);border:1px solid color-mix(in srgb,var(--or) 25%,transparent);font-size:var(--fs-2xs);font-weight:600;white-space:nowrap;cursor:default}
+.tright>.orgsw{flex:0 1 auto;min-width:0;margin-left:var(--sp-1)}
+.orgsw{position:relative;display:flex;align-items:center;gap:var(--sp-2);min-width:0}
+.orgsw-l{font-size:var(--fs-xs);color:var(--mute);white-space:nowrap}
+.orgsw-b{display:inline-flex;align-items:center;gap:8px;height:var(--ctl-h-sm);min-width:0;max-width:260px;padding:0 10px 0 12px;border:1px solid var(--line);background:var(--surf);color:var(--ink);border-radius:var(--r-ctl);cursor:pointer;font:inherit;font-size:var(--fs-sm);font-weight:500;transition:border-color .15s,background .15s}
 .orgsw-b:hover,.orgsw-b[aria-expanded=true]{border-color:var(--mute);background:var(--surf2)}
 .orgsw-n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .orgsw-b svg{flex:none;color:var(--mute);transition:transform .15s}.orgsw-b[aria-expanded=true] svg{transform:rotate(180deg)}
@@ -289,7 +295,40 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 .orgsw-o[aria-disabled=true]{cursor:not-allowed;opacity:.65}
 .orgsw-e{padding:10px;color:var(--mute);font-size:14px}
 .orgsw-f{margin:6px 4px 0;padding-top:6px;border-top:1px solid var(--line)}
-@media(max-width:900px){.side{grid-row:auto}#topbar,main{grid-column:1;grid-row:auto}#topbar{position:static;padding:8px 12px}.orgsw-l{display:none}.orgsw-b{max-width:62vw}}
+.orgsw-fl{display:flex;justify-content:space-between;gap:8px;font-size:var(--fs-xs)}.orgsw-fl a{color:var(--ink);text-decoration:none;padding:4px 6px;border-radius:var(--r-sm)}.orgsw-fl a:hover{background:var(--surf2)}
+.tdoc{display:inline-flex;align-items:center;gap:6px;height:var(--ctl-h-sm);padding:0 10px;border-radius:var(--r-ctl);color:var(--mute);font-size:var(--fs-sm);font-weight:500;text-decoration:none;white-space:nowrap;transition:background .15s,color .15s}
+.tdoc:hover{background:var(--surf2);color:var(--ink)}
+.tbell:empty{display:none}
+#topbar .bell{position:relative;justify-content:center;gap:0;width:var(--ctl-h-sm);height:var(--ctl-h-sm);padding:0;border-radius:var(--r-ctl);color:var(--mute);transition:background .15s,color .15s}
+#topbar .bell:hover,#topbar .bell.on{background:var(--surf2);color:var(--ink)}
+#topbar .bell span:not(.n){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#topbar .bell .n{position:absolute;top:2px;right:1px;margin:0;min-width:16px;height:16px;padding:0 4px;border-radius:999px;background:var(--red);color:var(--btnink);font-size:10px;line-height:16px;font-weight:600;text-align:center;box-shadow:0 0 0 2px var(--surf)}
+.tsep{width:1px;height:24px;background:var(--line);margin:0 var(--sp-1)}
+.tacct{position:relative;min-width:0}
+.tacct-b{display:inline-flex;align-items:center;gap:8px;height:38px;max-width:340px;min-width:0;padding:0 8px 0 4px;border:1px solid transparent;border-radius:var(--r-ctl);background:none;color:var(--ink);font:inherit;font-size:var(--fs-sm);cursor:pointer;transition:background .15s,border-color .15s}
+.tacct-b:hover,.tacct-b[aria-expanded=true]{background:var(--surf2)}
+.tacct-b>svg{flex:none;color:var(--mute);transition:transform .15s}.tacct-b[aria-expanded=true]>svg{transform:rotate(180deg)}
+.av{display:inline-grid;place-items:center;flex:none;width:30px;height:30px;border-radius:50%;background:var(--orbg);color:var(--or);border:1px solid color-mix(in srgb,var(--or) 25%,transparent);font-size:12px;font-weight:600;letter-spacing:.02em;line-height:1}
+.tacct-t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tacct-n{font-weight:500}.tacct-r{color:var(--mute)}
+.tacct-m{position:absolute;right:0;top:calc(100% + 6px);width:280px;max-width:calc(100vw - 24px);background:var(--surf);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgb(0 0 0/.16);padding:6px;z-index:30;animation:orgsw-in .14s ease-out}
+.tacct-m[hidden]{display:none}
+.tacct-h{display:flex;gap:10px;align-items:flex-start;padding:8px 10px 10px;margin-bottom:6px;border-bottom:1px solid var(--line)}
+.tacct-h>div{display:grid;gap:2px;min-width:0;font-size:var(--fs-xs);color:var(--mute)}.tacct-h b{font-size:var(--fs-sm);font-weight:600;color:var(--ink)}.tacct-h span{overflow-wrap:anywhere}
+.tacct-m [role=menuitem]{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:36px;padding:0 10px;border:0;border-radius:var(--r-sm);background:none;color:var(--ink);font:inherit;font-size:var(--fs-sm);text-align:left;text-decoration:none;cursor:pointer}
+.tacct-m [role=menuitem]:hover,.tacct-m [role=menuitem]:focus-visible{background:var(--surf2);outline:none}.tacct-m [role=menuitem] svg{color:var(--mute)}
+.tacct-d{height:1px;background:var(--line);margin:6px 4px}
+/* tablet: tighter, organisation name truncates first, then labels give way to icons */
+@media(max-width:1440px){.orgsw-b{max-width:220px}}
+@media(max-width:1280px){.orgsw-l,.tacct-r{display:none}.tright{gap:var(--sp-1)}#topbar{gap:var(--sp-3)}}
+@media(max-width:1100px){.tdoc{width:var(--ctl-h-sm);padding:0;justify-content:center}.tdoc-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tacct-b{max-width:180px}}
+/* mobile: the bar runs full width under the sidebar; the account shows its avatar, menus open full width */
+@media(max-width:900px){.app{grid-template-rows:auto auto minmax(0,1fr)}.side{grid-row:auto}#topbar,main{grid-column:1;grid-row:auto}
+ #topbar{position:relative;min-height:0;padding:6px 12px}.tcrumb{display:none}
+ .tright{flex:1 1 auto}.tright>.orgsw{flex:1 1 0;margin-left:0}.orgsw-b{max-width:100%}
+ .tacct-t{display:none}.tacct-b{padding:0 6px 0 3px}
+ .orgsw-p{right:auto;left:0}}
+@media(max-width:600px){.tright{flex-wrap:wrap;row-gap:6px}.pvflag{flex:1 1 100%;justify-content:center}
+ .orgsw,.tacct{position:static}.orgsw-p,.tacct-m{left:12px;right:12px;width:auto;max-width:none}}
 /* Compliance workspace (signed-in home, phase3.js VIEWS.home) and task page (VIEWS.task). Scoped to .dash / .tdet so
    no other page changes. Same tokens as the rest of the app; 4px spacing steps, 6px radius, borders instead of shadows. */
 :root{--amb:light-dark(#a8660b,#f0b44c);--ambbg:light-dark(#fdf4e3,#2a2110)}
@@ -419,14 +458,8 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 .tdet select,.tdet input[type=text],.tdet input[type=date],.tdet input:not([type]){min-height:36px;padding:5px 10px;font-size:var(--fs-sm);border-radius:var(--r-sm)}
 .tdet .fld{margin:10px 0;gap:4px}.tdet .fld>span{font-size:var(--fs-xs)}.tdet .fld small{font-size:var(--fs-2xs)}.tdet h3{font-size:15px}
 .tdet .upf{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
-/* platform administrators' top bar: location left, access and organisation right */
-#topbar{justify-content:space-between}
-.tcrumb{margin:0;font-size:13px;color:var(--mute);display:flex;gap:6px;min-width:0;overflow:hidden;white-space:nowrap}.tcrumb [aria-current]{color:var(--ink);font-weight:500}
-.tright{display:flex;align-items:center;gap:12px;min-width:0}
-.tright .pvflag,.tright .pvrole{margin-right:0}.tright .pvflag{border-radius:4px;font-size:12px;padding:3px 8px}
 @media(max-width:1280px){.band{grid-template-columns:minmax(0,1fr)}.prog2{border-left:0;border-top:1px solid var(--line)}}
 @media(max-width:1100px){.mini3{grid-template-columns:minmax(0,1fr)}.tgrid{grid-template-columns:minmax(0,1fr)}.tside{position:static;order:-1;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}}
-@media(max-width:900px){.tcrumb{display:none}}
 @media(max-width:760px){.mets{flex-wrap:wrap}.met{flex:1 1 33%;border-top:1px solid var(--line)}.met:nth-child(-n+3){border-top:0}.met:nth-child(4){border-left:0}}
 @media(max-width:600px){
  .banner.demo{flex-wrap:wrap}.banner.demo .envtx{flex:1 1 100%;order:3;padding-bottom:4px}.banner.demo .btn{margin-left:auto}
@@ -464,8 +497,8 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 <div id="toast" role="status" aria-live="polite"></div>
 <script src="copy.js?v=5b8068b1a4"></script>
 <script src="seed.js?v=29d3957c8b"></script>
-<script src="phase2.js?v=2054825fec"></script>
-<script src="phase3.js?v=09d0883743"></script>
+<script src="phase2.js?v=4bede7ba0a"></script>
+<script src="phase3.js?v=27145220fb"></script>
 <script src="calendar.js?v=f898e9f6ee"></script>
 <script src="phase4.js?v=2e251f3186"></script>
 <script src="captable.js?v=fe64152ee7"></script>
@@ -474,7 +507,7 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 <script src="events.js?v=49d533a56d"></script>
 <script src="auth.js?v=254e5222eb"></script>
 <script src="tenancy.js?v=511b13d2a8"></script>
-<script src="orgswitch.js?v=eda112aee6"></script>
+<script src="orgswitch.js?v=30ecd056e2"></script>
 <script src="app.js?v=93c3e642c3"></script>
 </body>
 </html>

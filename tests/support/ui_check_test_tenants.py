@@ -146,15 +146,15 @@ def main():
                      f.querySelector('[name=password]').value = {json.dumps(creds[email])};
                      f.submit(); return true; }})()""")
             ready = p.wait(f"location.origin === {json.dumps(E.APP)} && document.body.dataset.shell === 'app' && "
-                           "!!document.querySelector('#acctbox') && document.querySelectorAll('#nav a, #nav button').length > 0 && "
+                           "!!document.querySelector('#tacctb') && document.querySelectorAll('#nav a, #nav button').length > 0 && "
                            "document.querySelectorAll('#cosel option').length > 0", 40)
             check(f"{email}: back in the workspace after Keycloak sign-in", ready, "" if ready else str(p.js("location.href")))
             time.sleep(1.0)
             info = p.js("""(() => ({
-                org: document.querySelector('#orgbox')?.innerText || '',
+                org: document.querySelector('#orgswn')?.textContent || '',
                 companies: [...document.querySelectorAll('#cosel option')].map(o => o.textContent.trim()),
                 nav: [...document.querySelectorAll('#nav a, #nav button')].map(a => a.textContent.trim()).filter(Boolean),
-                acct: document.querySelector('#acctbox')?.innerText || '',
+                acct: document.querySelector('#tacctb')?.textContent || '',
                 signout: !!document.querySelector('[data-p2=logout]'),
                 h1: document.querySelector('#main h1')?.innerText || ''}))()""") or {}
             companies = sorted(c for c in info.get("companies", []) if not c.startswith("+"))
@@ -169,7 +169,7 @@ def main():
             check(f"{email}: 'Add a company' only for owners/admins (shown={add_co})", bool(add_co) == manages)
             shot = os.path.join(OUT, f"dashboard-{email.split('@')[0]}.png")
             p.shot(shot)
-            print(f"     org={info.get('org', '').splitlines()[1:2]} nav={nav}", flush=True)
+            print(f"     org={info.get('org', '')} nav={nav}", flush=True)
             p.js("document.querySelector('[data-p2=logout]').click()")
             out = p.wait("document.body.dataset.shell === 'auth' && !!document.querySelector('[data-auth=sso]')", 20)
             check(f"{email}: sign-out returns to the sign-in page", out)

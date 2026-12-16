@@ -227,7 +227,7 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  ok(await until(() => w.location.hash === '#repository' && text().includes('evidence.pdf')), 'My Documents (now the Document Repository) lists uploaded evidence');
 
  // ---- notifications (Part 9) and settings
- ok(!!q('#bell'), 'notification centre link in the sidebar');
+ ok(!!q('#topbar #bell'), 'notification centre link in the top bar');
  await go('notifications');
  ok(await until(() => text().includes('Notifications') && qa('.notif li').length >= 1), 'notification centre lists notifications');
  if (q('[data-p3=readall]')){ q('[data-p3=readall]').click(); ok(await until(() => !q('#bell .n')), 'mark all as read clears the unread count'); }

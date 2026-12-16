@@ -50,7 +50,7 @@ const api = async (m, p, b) => { const me = await (await fetch('/api/auth/me')).
  await open('index.html?' + id + '#home');
  ok(d.body.dataset.shell === 'auth' && qa('[data-auth=org]').length === 2, 'two organisations and none chosen on this device: organisation chooser');
  w.__stale = true; qa('[data-auth=org]').find(b => b.textContent.includes('Beta')).click();
- ok(await fresh() && q('#orgbox')?.textContent.includes('Beta Org') && visible(q('.side')), 'choosing an organisation opens its workspace');
+ ok(await fresh() && q('#orgswn')?.textContent === 'Beta Org' && visible(q('.side')) && visible(q('#topbar')), 'choosing an organisation opens its workspace');
  await open('index.html?' + id + 'b#home');
  ok(d.body.dataset.shell === 'app', 'the choice is remembered on this device');
 
@@ -69,7 +69,7 @@ const api = async (m, p, b) => { const me = await (await fetch('/api/auth/me')).
   const u = new URL(picker.location.href);
   ok(u.searchParams.get('code_challenge_method') === 'S256' && u.searchParams.get('state') && u.searchParams.get('nonce') && !u.searchParams.get('client_secret'), 'authorization request uses PKCE S256, state and nonce; no secret in the browser');
   picker.document.querySelector('input[name=login_email]').value = email; picker.document.querySelector('form').submit();
-  ok(await fresh() && d.body.dataset.shell === 'app' && q('#orgbox')?.textContent.includes('Beta Org'), 'signed in again through SSO, back in the workspace');
+  ok(await fresh() && d.body.dataset.shell === 'app' && q('#orgswn')?.textContent === 'Beta Org', 'signed in again through SSO, back in the workspace');
  }
 
  // ---- failures come back as plain messages

@@ -17,11 +17,15 @@ const change = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', {
 (async () => { try {
  const ts = Date.now(), owner = `owner${ts}@example.com`, emp = `emp${ts}@example.com`, viewer = `viewer${ts}@example.com`;
  await boot('home');
- ok(!!q('[data-auth=sso]') && !q('#orgsel'), 'signed out: sign-in screen, no organisation switcher');
+ ok(!!q('[data-auth=sso]') && !q('#orgswb') && !q('#topbar'), 'signed out: sign-in screen, no top bar or organisation switcher');
  ok(await signIn(owner, 'Owner', 'home'), 'owner signs in');
  ok(await until(() => q('form[data-tnform=create-org]')) && !q('#cosel option[value]:not([value=""]):not([value=__new])'), 'first run asks for an organisation before anything else');
  ok(await createOrganisation('Acme Advisors'), 'organisation created; the page reloads into it');
- ok(await until(() => q('#orgbox') && q('#orgbox').innerText.includes('Acme Advisors')), 'sidebar shows the organisation');
+ ok(await until(() => q('#orgswn')?.textContent === 'Acme Advisors'), 'top bar shows the organisation');
+ ok(!q('#orgbox:not([hidden])') && !q('#acctbox'), 'organisation and account are no longer duplicated in the sidebar');
+ ok(!q('.pvflag') && /Owner/.test(q('#tacctb')?.textContent || '') && !!q('#tacctm [data-p2=logout]'), 'members get no platform-view flag; account menu shows the role and Sign out');
+ ok(!!q('#tbell #bell'), 'notification bell sits in the top bar, before the account menu');
+ ok((() => { const r = [...q('#topbar .tright').children].map(e => e.id || e.className); return r.indexOf('tbell') < r.indexOf('tacct') && r.indexOf('orgsw') < r.indexOf('tbell') && r[r.length - 1] === 'tacct'; })(), 'top bar order: organisation, bell, account last');
  await go('settings'); await until(() => q('[data-p2=sample][data-kind=load]'));
  q('[data-p2=sample][data-kind=load]').click(); await sleep(150); q('[data-p2=sample-go]').click();
  ok(await until(() => qa('#cosel option').length >= 3, 20000), 'owner loads the sample companies');
@@ -77,7 +81,7 @@ const change = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', {
  ok(await until(() => q('[data-tn=inv-token]')), 'invitation screen offered');
  w.__stale = true; q('[data-tn=inv-token]').click();
  ok(await reloaded(), 'invitation accepted; the page reloads into the organisation');
- ok(await until(() => q('#orgbox')?.innerText.includes('Acme Advisors')), 'employee is in Acme Advisors');
+ ok(await until(() => q('#orgswn')?.textContent === 'Acme Advisors'), 'employee is in Acme Advisors');
  const eopts = qa('#cosel option').map(o => o.textContent);
  ok(eopts.some(t => /Alpha/.test(t)) && !eopts.some(t => /Nexora/.test(t)), 'employee sees only the assigned company: ' + eopts.join(' | '));
  ok(!eopts.some(t => /Add a company/.test(t)), 'employee is not offered "Add a company"');
@@ -102,9 +106,13 @@ const change = (el, v) => { el.value = v; el.dispatchEvent(new Event('change', {
  await go('org-start');
  fm = await until(() => q('form[data-tnform=create-org]'));
  ok(await createOrganisation('Second Ventures'), 'owner creates a second organisation');
- ok(await until(() => q('#orgsel') && qa('#orgsel option').length === 3), 'organisation switcher appears with both organisations');
+ q('#orgswb').click();
+ ok(await until(() => qa('#orgswlist [role=option]').length === 2 && !!q('#orgswf a[href="#org-start"]')), 'organisation menu lists both organisations and offers a new one');
+ ok(q('#orgswlist [aria-selected=true] .n')?.textContent === 'Second Ventures', 'the open organisation is marked as current');
+ q('#orgsws').value = 'acme'; q('#orgsws').dispatchEvent(new Event('input'));
+ ok(await until(() => qa('#orgswlist [role=option]').length === 1), 'organisation menu is searchable');
  ok(!qa('#cosel option').some(o => /Nexora|Alpha/.test(o.textContent)), 'the second organisation shows none of the first one\'s companies');
- w.__stale = true; change(q('#orgsel'), qa('#orgsel option').find(o => o.textContent === 'Acme Advisors').value);
+ w.__stale = true; qa('#orgswlist [role=option]').find(o => o.querySelector('.n').textContent === 'Acme Advisors').click();
  ok(await reloaded() && await until(() => qa('#cosel option').some(o => /Nexora/.test(o.textContent))), 'switching back reloads Acme Advisors and its companies');
  await signOut();
 

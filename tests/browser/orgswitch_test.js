@@ -56,7 +56,10 @@ async function directorsText(){
   ok(s.status === 200 && [200, 201].includes(r.status), `organisation ${k} with sample data and its own director`);
   if (k === 'A'){
    await w.location.reload(); w.__stale = true; await reloaded();
-   ok(!q('#topbar') && !q('#orgswb'), 'an ordinary owner sees no organisation switcher');
+   ok(await until(() => q('#orgswn')?.textContent === name('A')) && !q('.pvflag'), 'an ordinary owner sees their own organisation in the top bar, no platform view');
+   q('#orgswb').click();
+   ok(await until(() => qa('#orgswlist [role=option]').length === 1) && !/Read-only view/.test(q('#orgswlist').innerText), 'their menu lists only their own organisation');
+   q('#orgsws').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
    ok((await w.fetch('/api/admin/organisations')).status === 404, 'an ordinary owner cannot list organisations');
   }
   ok(await signOut(), `owner ${k} signed out`);
@@ -77,6 +80,19 @@ async function directorsText(){
  s.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
  ok(await reloaded(), 'keyboard selection switches without signing in again');
  ok(q('#orgswn').textContent === name('B') && /Platform view · read-only/.test(q('#topbar').innerText), 'top bar shows Tenant B, read-only');
+ {
+  const r = [...q('#topbar .tright').children].map(e => e.id || e.className);
+  ok(r[0] === 'pvflag' && r[1] === 'orgsw' && r.indexOf('tbell') > 1 && r[r.length - 1] === 'tacct', 'top bar order: platform view, organisation, …, bell, account last: ' + r.join(' '));
+  ok(/Platform admin/.test(q('#tacctb').textContent) && !q('.tdoc'), 'account shows the platform role; no Documentation button while no address is set');
+  q('#tacctb').dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true}));
+  ok(!q('#tacctm').hidden && q('#tacctb').getAttribute('aria-expanded') === 'true' && d.activeElement === q('#tacctm [role=menuitem]'), 'account menu opens from the keyboard, first item focused');
+  ok(!!q('#tacctm [data-p2=logout]') && !!q('#tacctm a[href="#settings"]'), 'account menu offers Settings and Sign out');
+  q('#tacctm').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  ok(q('#tacctm').hidden && d.activeElement === q('#tacctb'), 'Escape closes the account menu and returns focus');
+  q('meta[name="lot-docs-url"]').content = 'https://docs.example.com/'; w.TN.drawSwitcher();
+  ok(q('.tdoc')?.getAttribute('href') === 'https://docs.example.com/' && q('.tdoc').target === '_blank' && q('.tdoc').nextElementSibling?.id === 'tbell', 'Documentation opens the configured address in a new tab, just before the bell');
+  ok(!!q('#tbell #bell'), 'the bell survives a redraw of the bar');
+ }
  // ---- compliance workspace in platform view: obligations can be opened, never changed
  await pickNexora(); await go('home');
  ok(await until(() => qa('#attn tbody tr .rmb').length > 0, 15000), 'compliance workspace lists obligations in platform view');

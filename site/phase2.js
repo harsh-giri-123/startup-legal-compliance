@@ -247,6 +247,7 @@ const dlg = (title, body) => { const d = X.$('#dlg'); d.innerHTML = `<div class=
 
 /* ---------------- account box ---------------- */
 function drawAccount(){
+ if (P2.user && window.TN){ document.getElementById('acctbox')?.remove(); TN.drawSwitcher(); return; }   // account menu in the top bar (site/orgswitch.js)
  let b = document.getElementById('acctbox');
  if (!b){ b = document.createElement('div'); b.id = 'acctbox'; document.querySelector('.adm')?.prepend(b); }
  const t = P2.tenant();
