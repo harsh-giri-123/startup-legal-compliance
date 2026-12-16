@@ -62,7 +62,7 @@ class Upgrade(GovCase):
         self.assertIn("'corporate_event'", con.execute("SELECT sql FROM sqlite_master WHERE name = 'notifications'").fetchone()[0])
         self.assertIn("corporate_events", [r[1] for r in con.execute("PRAGMA table_info(notification_preferences)")])
         self.assertEqual(con.execute("PRAGMA foreign_key_check").fetchall(), [])
-        self.assertEqual(D.row(con, "SELECT MAX(version) v FROM schema_migrations", ())["v"], 8)
+        self.assertEqual(D.row(con, "SELECT MAX(version) v FROM schema_migrations", ())["v"], D.SCHEMA_VERSION)
         from server import corporate_events as CE
         self.c = self.co(self.cid)
         self.assertEqual([e["label"] for e in CE.listing(con, self.c)][-1], "Director appointed")   # legacy rows still display

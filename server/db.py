@@ -17,7 +17,8 @@ SCHEMA_TENANCY = os.path.join(ROOT, "db", "tenancy_schema.sql")
 SCHEMA_DOCGEN = os.path.join(ROOT, "db", "docgen_schema.sql")
 SCHEMA_RELEASES = os.path.join(ROOT, "db", "release_schema.sql")
 SCHEMA_EVENTS = os.path.join(ROOT, "db", "events_schema.sql")
-SCHEMA_VERSION = 8   # 8 = corporate events engine (event lifecycle, per-subscriber processing outbox, history, relationships); 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
+SCHEMA_FOUNDERS = os.path.join(ROOT, "db", "founders_schema.sql")
+SCHEMA_VERSION = 9   # 9 = proposed founder ownership (planning tables only; the share ledger is unchanged); 8 = corporate events engine (event lifecycle, per-subscriber processing outbox, history, relationships); 7 = release management (releases, notes, amendments, deployment registry); 6 = document generation engine (template library and versions, generation review workflow); 5 = multi-tenancy (Keycloak identities, roles/permissions, company access, invitations); 1 = Phase 2, 2 = Phase 3 (tasks, evidence, notifications, access roles), 3 = Phase 4 (governance, documents),
                      # 4 = share ledger v2 (references, effective dates, full lifecycle, reversals)
 
 # Phase 4: the evidence table becomes the document repository (task optional, versions kept). Same files, same storage.
@@ -498,6 +499,8 @@ def migrate(path: str, kb) -> None:
         with open(SCHEMA_RELEASES, encoding="utf-8") as f:     # v7: new tables only; nothing existing is touched
             con.executescript(f.read())
         _upgrade_events(con)
+        with open(SCHEMA_FOUNDERS, encoding="utf-8") as f:     # v9: new tables only; nothing existing is touched
+            con.executescript(f.read())
         with transaction(con):
             for table, extra in (("organisations", ORGANISATION_COLS), ("sessions", SESSION_COLS)):
                 have = {r["name"] for r in con.execute(f"PRAGMA table_info({table})")}

@@ -289,7 +289,7 @@ const btn = (sel, re) => qa(sel).find(b => re.test(b.textContent));
  const alpha = qa('#cosel option').find(o => o.textContent.includes('Alpha')).value;
  cs.value = alpha; cs.dispatchEvent(new Event('change', {bubbles: true})); await sleep(300);
  await go('shareholders');
- ok(await until(() => text().includes('Start the share ledger') || text().includes('Current ownership')), 'other company shows its own register');
+ ok(await until(() => text().includes("Set up your company's ownership") || text().includes('Founder ownership') || text().includes('Current ownership')), 'other company shows its own register');
  ok(!text().includes('Kiran Rao') && !text().includes('Example Angel Investor'), 'no data from another company');
 
  // ---- template administration: a manager writes a template, a different reviewer approves it

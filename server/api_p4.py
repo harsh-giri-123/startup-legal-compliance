@@ -13,6 +13,7 @@ from . import docgen as GEN
 from . import documents as DOC
 from . import directors as DIR
 from . import evidence as EV
+from . import founders as FO
 from . import meetings as MT
 from . import shares as SH
 from . import store as ST
@@ -191,6 +192,31 @@ def tx_put(h, ctx, cid, tid):
 def tx_act(h, ctx, cid, tid, action):
     con, kb, user, c = _args(ctx, cid)
     h.json(200, SH.transition(con, kb, user, c, tid, action, ctx["body"], ctx["ip"]))
+
+
+# Founder Ownership Setup (server/founders.py): a proposed split, kept apart from the ledger until it is converted
+@route("GET", f"/api/companies/{ID}/founder-ownership")
+def fo_get(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, FO.get(con, user, c))
+
+
+@route("PUT", f"/api/companies/{ID}/founder-ownership")
+def fo_put(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, FO.save(con, user, c, ctx["body"], ctx["ip"]))
+
+
+@route("POST", f"/api/companies/{ID}/founder-ownership/conversion-preview")
+def fo_preview(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(200, FO.preview(con, user, c, ctx["body"]))
+
+
+@route("POST", f"/api/companies/{ID}/founder-ownership/convert")
+def fo_convert(h, ctx, cid):
+    con, kb, user, c = _args(ctx, cid)
+    h.json(201, FO.convert(con, kb, user, c, ctx["body"], ctx["ip"]))
 
 
 @route("POST", f"/api/companies/{ID}/share-classes")

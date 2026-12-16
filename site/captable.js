@@ -57,7 +57,7 @@ function shareholders(){
 /* ---- overview ---- */
 function overview(s, m){
  const r = s.cap_table, cat = r.by_category || {}, cap = s.capital;
- if (!s.started) return startPanel(s, m);
+ if (!s.started) return window.FOUNDERS ? window.FOUNDERS.startPanel(s, m, () => startPanel(s, m)) : startPanel(s, m);   // founder-first setup (site/founders.js)
  const pend = s.pending || [];
  return `<div class="sum sum4">${H.card('users', r.holders, 'shareholders with shares', '#shareholders/holders')}${H.card('scale', H.n0(r.total_shares), 'shares issued', '#shareholders/cap-table')}
   ${H.card('building', pct(cat.founder?.percentage ?? 0), 'held by founders')}${H.card('check', pct(cat.investor?.percentage ?? 0), 'held by investors')}</div>
@@ -70,7 +70,8 @@ function overview(s, m){
  <section class="card sec"><div class="sech"><h2>Share capital</h2></div>${capital(cap)}</section>
  <section class="card sec"><div class="sech"><h2>Recent transactions</h2><a class="sm" href="#shareholders/transactions">All transactions</a></div>${txTable(s.recent || [], false)}</section>
  <section class="card sec"><div class="sech"><h2>Share-related compliance tasks</h2><a class="sm" href="#compliance">All tasks</a></div>${H.taskList(s.tasks, 'No open share-related tasks.')}
-  <p class="sm mute">Tasks are created by the compliance engine when an allotment or transfer becomes effective, using its verified rules. Completing a task needs your confirmation; nothing is completed automatically.</p></section>`;
+  <p class="sm mute">Tasks are created by the compliance engine when an allotment or transfer becomes effective, using its verified rules. Completing a task needs your confirmation; nothing is completed automatically.</p></section>
+ ${window.FOUNDERS ? window.FOUNDERS.overviewCard(s, m) : ''}`;
 }
 function capital(cap){
  const rows = [['Authorised capital', H.rs(cap.authorised), cap.explain?.authorised], ['Issued capital (nominal)', cap.issued_nominal == null ? 'Add the face value of each class' : H.rs(cap.issued_nominal), cap.explain?.issued],
