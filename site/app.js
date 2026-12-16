@@ -242,6 +242,20 @@ const ICON = {bell:'M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 
  alert:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5M12 16h.01', clock:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', db:'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
  tree:'M12 3v6M6 15v-3h12v3M4 15h4v6H4zM16 15h4v6h-4zM10 3h4v4h-4z', shield:'M12 3l7 4v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V7z', link:'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
  plus:'M12 5v14M5 12h14', sun:'M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4', moon:'M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z', monitor:'M3 5h18v11H3zM8 20h8M12 16v4', gavel:'M14 4l6 6M11 7l6 6M12.5 5.5l-6 6 3 3 6-6M8 13l-5 5 2 2 5-5M13 21h8', folder:'M3 6a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z', gear:'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7.4 7.4 0 0 0-1.7-1L15 3.5h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7.4 7.4 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7.4 7.4 0 0 0 1.7-1l2.4 1 2-3.4z', box:'M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7', meet:'M3 20h18M5 20v-6h14v6M8.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM15.5 10a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'};
+/* navigation icons (site/sidebar.js and the module nav lists): same 24px grid, 1.7 stroke, outline only */
+Object.assign(ICON, {usersr:'M18 21a8 8 0 0 0-16 0M10 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM22 20c0-3.4-2-6.5-4-8a5 5 0 0 0-.5-8.3',
+ workflow:'M3 4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM15 16a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v4a1 1 0 0 1-1 1h-4a1 1 0 0 1-1-1zM6 9v3a3 3 0 0 0 3 3h6',
+ fileplus:'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M12 11v6M9 14h6',
+ cliplist:'M9 3h6v3H9zM15 4.5h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01',
+ caldays:'M4 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM16 3v4M8 3v4M4 11h16M8 15h.01M12 15h.01M16 15h.01M8 18h.01M12 18h.01',
+ history:'M3 12a9 9 0 1 0 2.6-6.4L3 8M3 3v5h5M12 7v5l3 2',
+ briefcase:'M4 7h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M3 13h18',
+ landmark:'M3 21h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 3l8 5H4z',
+ files:'M15 2H9a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7zM15 2v5h5M3 8v12a2 2 0 0 0 2 2h10',
+ shieldck:'M12 21c-4-1.5-7-4.5-7-9V6l7-3 7 3v6c0 4.5-3 7.5-7 9zM9 12l2 2 4-4',
+ sliders:'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4',
+ review:'M9 3h6v3H9zM15 4.5h2a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2h2M9 14l2 2 4-4',
+ menu:'M4 6h16M4 12h16M4 18h16', x:'M18 6L6 18M6 6l12 12', chev:'M9 6l6 6-6 6'});
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
 function whenText(a){
  if (a.status === 'done') return `Done on ${fmt(a.done)}${CUR()?.sample ? ' (simulated)' : ''}.`;
@@ -672,7 +686,7 @@ function drawNav(r){
  const attn = A ? A.acts.filter(a => ATTN.includes(a.status)).length : 0;
  const badge = id => P2.on ? (P2.badge ? P2.badge(id) : 0) : id === 'obligations' ? attn : 0;
  if (P2.on && P2.navOf) r = P2.navOf(r);
- $('#nav').innerHTML = [...(P2.on ? P2.nav() : NAV), ...(S.admin ? [NAV_ADMIN] : [])].map(([h, items]) => (h ? `<h4>${esc(h)}</h4>` : '') + items.map(([id, l, i]) => { const n = badge(id); return `<a href="#${id}" class="${r === id ? 'on' : ''}" ${r === id ? 'aria-current="page"' : ''}>${ic(i)}<span>${esc(l)}</span>${n ? `<span class="n">${n}</span>` : ''}</a>`; }).join('')).join('');
+ SB.draw([...(P2.on ? P2.nav() : NAV), ...(S.admin ? [NAV_ADMIN] : [])], r, badge, ic, esc);   // site/sidebar.js
  $('#cosel').innerHTML = (S.companies.length ? '' : '<option value="" selected disabled>No company yet</option>') + S.companies.map(c => `<option value="${esc(c.id)}" ${c.id === S.current ? 'selected' : ''}>${esc(c.name)}${c.sample ? ' (sample)' : ''}</option>`).join('') + (!P2.on || P2.tcan('company.create') ? '<option value="__new">+ Add a company</option>' : '');
  $('#admin').checked = !!S.admin;
  $('#theme').innerHTML = themeSeg(false);

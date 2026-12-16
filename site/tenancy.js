@@ -20,7 +20,7 @@ TN.attach = (x, lib) => {
  const nav0 = P2.nav;
  P2.nav = () => {   // one item beside Settings; the navigation groups stay as they are
   const n = nav0(), g = n.find(([, items]) => items.some(i => i[0] === 'settings')) || n[n.length - 1];
-  g[1].splice(g[1].findIndex(i => i[0] === 'settings'), 0, ['org', 'Organisation settings', 'users']);
+  g[1].splice(g[1].findIndex(i => i[0] === 'settings'), 0, ['org', 'Organisation settings', 'gear']);
   return n;
  };
 };

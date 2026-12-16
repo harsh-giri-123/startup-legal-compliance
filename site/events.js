@@ -22,7 +22,7 @@ window.P4.ext.push((x, l, h) => {
  const P2 = window.P2, navOf = P2.navOf, nav = P2.nav;
  P2.ADMIN_VIEWS.push('admin-events');
  P2.navOf = r => r === 'event' ? 'events' : navOf(r);
- P2.nav = () => nav().map(([g, items]) => [g, g === 'Governance' ? [...items, ['events', 'Corporate Events', 'link']]
+ P2.nav = () => nav().map(([g, items]) => [g, g === 'Governance' ? [...items, ['events', 'Corporate Events', 'workflow']]
   : g === 'Administration' ? [...items, ['admin-events', 'Corporate event processing', 'link']] : items]);
 });
 

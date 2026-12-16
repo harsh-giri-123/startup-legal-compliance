@@ -7,6 +7,7 @@
 <!-- Documentation button in the top bar (site/orgswitch.js): set the address here; it is hidden while empty. -->
 <meta name="lot-docs-url" content="">
 <script>try{const t=localStorage.getItem('lot.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<script>/* sidebar rail before first paint (site/sidebar.js): the saved choice, else collapsed on tablet widths */try{const m=localStorage.getItem('lot.nav.mini');if(m==='1'||(m===null&&innerWidth>900&&innerWidth<=1100))document.documentElement.dataset.nav='mini'}catch(e){}</script>
 <title>Legally on Track</title>
 <link rel="icon" href="favicon/favicon.ico" sizes="32x32">
 <link rel="icon" href="favicon/favicon.svg" type="image/svg+xml">
@@ -41,14 +42,14 @@ body{background:var(--bg);color:var(--ink);font:var(--fs-body)/1.55 Geist,system
 a{color:inherit}
 button,input,select{font:inherit;color:inherit}
 :focus-visible{outline:2px solid var(--or);outline-offset:2px}
-.app{display:grid;grid-template-columns:272px minmax(0,1fr);min-height:100vh}
-.side{position:sticky;top:0;height:100vh;overflow-y:auto;scrollbar-width:thin;border-right:1px solid var(--line);background:var(--surf);padding:20px 14px;display:flex;flex-direction:column;gap:18px}
-.brand{display:flex;align-items:center;padding:2px 6px}
+.app{display:grid;grid-template-columns:var(--sbw) minmax(0,1fr);min-height:100vh;transition:grid-template-columns .2s ease}
+.side{position:sticky;top:0;height:100vh;height:100dvh;overflow:hidden;border-right:1px solid var(--line);background:var(--surf);padding:14px 12px 14px;display:flex;flex-direction:column;gap:14px}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;padding:0 0 0 6px;flex:none}
 /* Logo: site/branding (src/brand/build_brand.py). Colour version in light theme, reverse version in dark theme;
    the compact lockup in the phone top bar. */
-.brand picture{display:block}.brand img{display:block;height:28px;width:auto}.brand .lgd{display:none}
-:root[data-theme=dark] .brand .lgl{display:none}:root[data-theme=dark] .brand .lgd{display:block}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .brand .lgl{display:none}:root:not([data-theme=light]) .brand .lgd{display:block}}
+.brand img,.mhead img{display:block;height:28px;width:auto}.side .lgd,.mhead .lgd{display:none}
+:root[data-theme=dark] :is(.side,.mhead) .lgl{display:none}:root[data-theme=dark] :is(.side,.mhead) .lgd{display:block}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.side,.mhead) .lgl{display:none}:root:not([data-theme=light]) :is(.side,.mhead) .lgd{display:block}}
 .co{display:grid;gap:6px;padding:0 6px}
 .co label{font-size:13px;color:var(--mute)}
 select,input[type=text],input[type=search],input[type=date],input[type=number]{background:var(--surf);border:1px solid var(--line);border-radius:var(--r-ctl);padding:7px 12px;min-height:var(--ctl-h);font-size:var(--fs-body);width:100%}
@@ -184,13 +185,6 @@ legend{font-size:13px;color:var(--mute);padding:0 4px}
 #toast{position:fixed;right:20px;bottom:20px;max-width:380px;background:var(--btn);color:var(--btnink);padding:12px 16px;border-radius:12px;font-size:14px;box-shadow:0 8px 24px rgb(0 0 0/.2);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:50}
 #toast.show{opacity:1;transform:none}#toast.ok{border-left:4px solid var(--grn)}#toast.err{background:var(--red);color:#fff}
 @media(max-width:980px) and (min-width:901px),(max-width:600px){.sum,.grid3{grid-template-columns:minmax(0,1fr)}.stat b{font-size:22px}}
-@media(max-width:900px){
- .app{grid-template-columns:minmax(0,1fr)}
- .side{position:sticky;height:auto;z-index:5;padding:10px 12px;gap:8px;border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap;align-items:center}
- .brand{flex:1 1 auto;padding:0}.brand img{height:34px}.co{flex:0 1 220px;padding:0}.co label{display:none}
- nav{flex:1 1 100%;display:flex;overflow-x:auto;gap:2px;padding-bottom:2px;scrollbar-width:none}
- nav h4{display:none}nav a{flex:none;white-space:nowrap}
- .adm{flex:1 1 100%;margin:0;padding:6px 0 0;border-top:0;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}.adm p{display:none}.thm{margin:0;order:2}#thml{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 @media(max-width:600px){h1{font-size:23px}select,input[type=text],input[type=search],input[type=date],input[type=number],input:not([type]),input[type=email],input[type=password]{font-size:16px}.btn{min-height:42px}.grid2,.lg,.grid3{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:auto minmax(0,1fr) auto}.row .btn{grid-column:2/4;justify-self:start}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px}.stack td{border:0;padding:3px 0}.stack td::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -322,7 +316,7 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 @media(max-width:1280px){.orgsw-l,.tacct-r{display:none}.tright{gap:var(--sp-1)}#topbar{gap:var(--sp-3)}}
 @media(max-width:1100px){.tdoc{width:var(--ctl-h-sm);padding:0;justify-content:center}.tdoc-t{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.tacct-b{max-width:180px}}
 /* mobile: the bar runs full width under the sidebar; the account shows its avatar, menus open full width */
-@media(max-width:900px){.app{grid-template-rows:auto auto minmax(0,1fr)}.side{grid-row:auto}#topbar,main{grid-column:1;grid-row:auto}
+@media(max-width:900px){
  #topbar{position:relative;min-height:0;padding:6px 12px}.tcrumb{display:none}
  .tright{flex:1 1 auto}.tright>.orgsw{flex:1 1 0;margin-left:0}.orgsw-b{max-width:100%}
  .tacct-t{display:none}.tacct-b{padding:0 6px 0 3px}
@@ -472,17 +466,88 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
  .obt .obn .tl{white-space:normal}
  .kvl>div{grid-template-columns:110px minmax(0,1fr)}
 }
+
+/* Sidebar navigation (site/sidebar.js): fixed header, independently scrolling expandable groups, collapsible rail,
+   slide-in drawer on phones. Brand green (logo) marks the active page; hover stays neutral grey. */
+:root{--sbw:272px;--sbw-mini:68px;--brand:light-dark(#087c60,#35c98b);--brandbg:light-dark(#ebf6f2,#0f2620)}
+:root[data-nav=mini]{--sbw:var(--sbw-mini)}
+.blink{display:flex;align-items:center;min-width:0;border-radius:var(--r-sm)}.bmark{display:none}
+.navbtn{display:inline-grid;place-items:center;flex:none;width:36px;height:36px;padding:0;border:0;border-radius:var(--r-ctl);background:none;color:var(--mute);cursor:pointer;transition:background .15s,color .15s}
+.navbtn:hover{background:var(--surf2);color:var(--ink)}.navbtn .i{width:20px;height:20px}.navbtn .ic-x{display:none}
+#comini{display:none}.mhead,.navbd{display:none}
+.co{flex:none}
+#nav{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent;margin:0 -12px;padding:2px 12px 8px;display:grid;align-content:start;gap:2px}
+#nav .nrows{display:grid;gap:2px}#nav .nrows+.ng,#nav .ng+.nrows{margin-top:6px}#nav .ng+.nrows{padding-top:8px;border-top:1px solid var(--line)}
+#nav .ni,#nav .ngh{position:relative;display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:0 10px;border:0;border-radius:var(--r-ctl);background:none;color:var(--mute);font:inherit;font-size:var(--fs-sm);font-weight:400;text-align:left;text-decoration:none;cursor:pointer;transition:background .15s,color .15s}
+#nav .ni:hover,#nav .ngh:hover{background:var(--surf2);color:var(--ink)}
+#nav .nl{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nav .ngt{margin:0;font:inherit;letter-spacing:0}
+#nav .ngh{color:var(--ink);font-weight:500}#nav .ngh>.i{color:var(--mute)}#nav .ng.here .ngh>.i{color:var(--brand)}
+#nav .nch{width:14px;height:14px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--mute);transition:transform .18s ease}
+#nav .ng.open .nch{transform:rotate(90deg)}
+#nav .nd{width:7px;height:7px;flex:none;border-radius:50%;background:var(--or)}#nav .ng.open .nd{display:none}
+#nav .ngb{display:grid;grid-template-rows:0fr;transition:grid-template-rows .18s ease}#nav .ng.open .ngb{grid-template-rows:1fr}
+#nav .ngi{overflow:hidden;min-height:0;display:grid;gap:2px}
+#nav .ng.open .ngi{padding:2px 0 6px}
+#nav .ng:not(.open) .ngi{visibility:hidden;transition:visibility 0s .18s}
+#nav .ngi .ni{padding-left:22px;min-height:36px}#nav .ngi .ni .i{width:16px;height:16px}
+#nav .nft{display:none}
+#nav .ni.on{background:var(--brandbg);color:var(--ink);font-weight:600}#nav .ni.on .i{color:var(--brand)}
+#nav .ni.on::before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:var(--brand)}
+#nav .ni .n{margin-left:auto;font-size:11px;background:var(--orbg);color:var(--or);border-radius:999px;padding:1px 7px;font-weight:600}
+.side .adm{flex:none;margin-top:0}
+@media(prefers-reduced-motion:reduce){.app,#nav .ngb,#nav .nch,.side{transition:none!important}}
+@media(max-height:760px){.side .adm p{display:none}.side .adm{padding-top:10px}}
+/* collapsed rail */
+:root[data-nav=mini] .side{padding-inline:10px;align-items:center}
+:root[data-nav=mini] .brand{flex-direction:column;gap:10px;padding:0}:root[data-nav=mini] .bfull{display:none}:root[data-nav=mini] .bmark{display:block}
+:root[data-nav=mini] .co,:root[data-nav=mini] .side .adm{display:none}:root[data-nav=mini] #comini{display:inline-grid}
+:root[data-nav=mini] #nav{width:calc(100% + 20px);margin:0 -10px;padding-inline:10px;scrollbar-width:none}
+:root[data-nav=mini] #nav .ni,:root[data-nav=mini] #nav .ngh{justify-content:center;padding:0;width:44px;margin:0 auto}
+:root[data-nav=mini] #nav :is(.nrows,.ngh) .nl,:root[data-nav=mini] #nav .nch,:root[data-nav=mini] #nav .nrows .n{display:none}
+:root[data-nav=mini] #nav .nd{position:absolute;top:8px;right:8px}:root[data-nav=mini] #nav .ng.open .nd{display:block}
+:root[data-nav=mini] #nav .ng.here .ngh{background:var(--brandbg)}
+:root[data-nav=mini] #nav .ngb{display:none;position:fixed;z-index:40;width:240px;padding-left:6px;transition:none}
+:root[data-nav=mini] #nav .ng.fly .ngb{display:block}
+:root[data-nav=mini] #nav .ngi{visibility:visible;overflow:visible;padding:6px;background:var(--surf);border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgb(0 0 0/.16)}
+:root[data-nav=mini] #nav .nft{display:block;margin:2px 10px 6px;font-size:var(--fs-2xs);font-weight:600;color:var(--mute);letter-spacing:.04em;text-transform:uppercase}
+:root[data-nav=mini] #nav .ngi .ni{padding-left:10px;width:100%;justify-content:flex-start}
+:root[data-nav=mini] #nav .ng+.nrows{border-top:1px solid var(--line)}
+#navtip{position:fixed;z-index:41;margin-left:8px;padding:5px 9px;border-radius:var(--r-sm);background:var(--ink);color:var(--surf);font-size:var(--fs-xs);font-weight:500;white-space:nowrap;pointer-events:none}
+/* phones: slide-in drawer under a compact header that shares the row with the top bar */
+@media(max-width:900px){
+ :root{--sbw:0px}:root[data-nav=mini]{--sbw:0px}
+ .app{grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ .mhead{display:flex;align-items:center;gap:4px;grid-column:1;grid-row:1;align-self:stretch;position:sticky;top:0;z-index:7;padding:0 4px 0 8px;background:var(--surf);border-bottom:1px solid var(--line)}
+ #topbar{grid-column:2;grid-row:1;position:sticky;top:0;min-height:0;padding:6px 12px 6px 6px}main{grid-column:1/-1;grid-row:2}
+ .side{position:fixed;inset:0 auto 0 0;z-index:50;width:min(300px,86vw);height:100dvh;transform:translateX(-102%);transition:transform .22s ease,visibility 0s .22s;visibility:hidden;box-shadow:none;padding-inline:12px}
+ :root[data-drawer=open] .side{transform:none;visibility:visible;transition:transform .22s ease;box-shadow:0 0 40px rgb(0 0 0/.22)}
+ .navbd{display:block;position:fixed;inset:0;z-index:49;background:rgb(10 12 14/.38)}.navbd[hidden]{display:none}
+ :root[data-nav=mini] .side{padding-inline:12px;align-items:stretch}:root[data-nav=mini] .brand{flex-direction:row;padding:0 0 0 6px}
+ :root[data-nav=mini] .bfull{display:flex}:root[data-nav=mini] .bmark,:root[data-nav=mini] #comini{display:none}:root[data-nav=mini] .co,:root[data-nav=mini] .side .adm{display:block}
+ :root[data-nav=mini] #nav{width:auto;margin:0 -12px;padding-inline:12px}
+ .navbtn .ic-menu{display:none}.navbtn .ic-x{display:block}#navopen .i{display:block}
+ .side .adm p{display:none}
+}
+@media(max-width:900px){:root[data-nav=mini] #nav :is(.ni,.ngh){justify-content:flex-start;padding:0 10px;width:100%}:root[data-nav=mini] #nav :is(.nrows,.ngh) .nl,:root[data-nav=mini] #nav .nch,:root[data-nav=mini] #nav .nrows .n{display:revert}
+ :root[data-nav=mini] #nav .ngb{display:grid;position:static;width:auto;padding:0;transition:grid-template-rows .18s ease}:root[data-nav=mini] #nav .ngi{padding:0;border:0;box-shadow:none;background:none}:root[data-nav=mini] #nav .ng.open .ngi{padding:2px 0 6px}
+ :root[data-nav=mini] #nav .ng:not(.open) .ngi{visibility:hidden}:root[data-nav=mini] #nav .nft{display:none}:root[data-nav=mini] #nav .ngi .ni{padding-left:22px}:root[data-nav=mini] #nav .nd{position:static}:root[data-nav=mini] #nav .ng.here .ngh{background:none}}
+body[data-shell=boot] .mhead,body[data-shell=auth] .mhead,body[data-shell=boot] .navbd,body[data-shell=auth] .navbd{display:none}
 </style>
 <link rel="stylesheet" href="calendar.css?v=7cb5f6b759">
 <link rel="stylesheet" href="auth.css?v=50f79944cb">
 </head>
 <body data-shell="boot">
 <div class="app">
- <aside class="side">
+ <div class="mhead"><button type="button" class="navbtn" id="navopen" aria-label="Open navigation" aria-controls="side" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><img class="mlogo lgl" src="branding/logo-icon.svg" alt="Legally on Track" width="28" height="28"><img class="mlogo lgd" src="branding/logo-icon-reverse.svg" alt="Legally on Track" width="28" height="28"></div>
+ <aside class="side" id="side" aria-label="Sidebar">
   <div class="brand">
-   <picture class="lgl"><source media="(max-width:900px)" srcset="branding/logo-compact.svg"><img src="branding/logo-primary.svg" alt="Legally on Track" width="198" height="28"></picture>
-   <picture class="lgd"><source media="(max-width:900px)" srcset="branding/logo-compact-reverse.svg"><img src="branding/logo-reverse.svg" alt="Legally on Track" width="198" height="28"></picture>
+   <a class="blink" href="#home" aria-label="Legally on Track, home">
+    <span class="bfull"><img class="lgl" src="branding/logo-primary.svg" alt="" width="198" height="28"><img class="lgd" src="branding/logo-reverse.svg" alt="" width="198" height="28"></span>
+    <span class="bmark"><img class="lgl" src="branding/logo-icon.svg" alt="" width="28" height="28"><img class="lgd" src="branding/logo-icon-reverse.svg" alt="" width="28" height="28"></span></a>
+   <button type="button" class="navbtn" id="navtog" aria-label="Collapse navigation" aria-controls="nav" aria-expanded="true"><span class="ic-menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span><span class="ic-x"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></span></button>
   </div>
+  <button type="button" class="navbtn" id="comini" aria-label="Company: expand the navigation to change it"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16M15 9h4a1 1 0 0 1 1 1v11M8 8h3M8 12h3M8 16h3M2 21h20"/></svg></button>
   <div class="co"><label for="cosel">Company</label><select id="cosel" aria-label="Company"></select><span id="demoflag"></span></div>
   <nav id="nav" aria-label="Main"></nav>
   <div class="adm">
@@ -491,6 +556,7 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
    <p>For legal researchers, developers and Company Secretaries. In production this is permission-based.</p>
   </div>
  </aside>
+ <div class="navbd" id="navbd" hidden></div>
  <main id="main"><p class="mute" role="status">Loading…</p></main>
 </div>
 <dialog id="dlg" aria-labelledby="dlgt"></dialog>
@@ -500,14 +566,15 @@ body[data-shell=boot] #topbar,body[data-shell=auth] #topbar{display:none}
 <script src="phase2.js?v=4bede7ba0a"></script>
 <script src="phase3.js?v=27145220fb"></script>
 <script src="calendar.js?v=f898e9f6ee"></script>
-<script src="phase4.js?v=2e251f3186"></script>
+<script src="phase4.js?v=abcf7ffaaa"></script>
 <script src="captable.js?v=fe64152ee7"></script>
 <script src="docgen.js?v=cb8e4f99fc"></script>
 <script src="releases.js?v=dbdd8c64b4"></script>
-<script src="events.js?v=49d533a56d"></script>
+<script src="events.js?v=369c3ae5f8"></script>
 <script src="auth.js?v=254e5222eb"></script>
-<script src="tenancy.js?v=511b13d2a8"></script>
+<script src="tenancy.js?v=6b11603bd3"></script>
 <script src="orgswitch.js?v=30ecd056e2"></script>
-<script src="app.js?v=93c3e642c3"></script>
+<script src="sidebar.js?v=b1a9ecc666"></script>
+<script src="app.js?v=297114abf0"></script>
 </body>
 </html>

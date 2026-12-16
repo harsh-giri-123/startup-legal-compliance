@@ -22,11 +22,11 @@ P4.attach = (ctx, lib) => {
  P2.nav = () => {
   const n = [
    ['', [['home', 'Home', 'home']]],
-   ['My company', [['company', 'Company Overview', 'building'], ['directors', 'Directors', 'users'], ['shareholders', 'Shareholders', 'scale']]],
-   ['Governance', [['meetings', 'Meetings', 'meet'], ['resolutions', 'Resolutions', 'gavel']]],
-   ['Documents', [['repository', 'Document Repository', 'folder'], ['generator', 'Document Generator', 'tmpl']]],
-   ['Compliance', [['compliance', 'My Compliance', 'list'], ['calendar', 'Compliance Calendar', 'cal'], ['history', 'Compliance History', 'clock']]],
-   ['', [['settings', 'Settings', 'gear']]]];
+   ['My company', [['company', 'Company Overview', 'building'], ['directors', 'Directors', 'users'], ['shareholders', 'Shareholders', 'usersr']]],
+   ['Governance', [['meetings', 'Meetings', 'cal'], ['resolutions', 'Resolutions', 'gavel']]],
+   ['Documents', [['repository', 'Document Repository', 'folder'], ['generator', 'Document Generator', 'fileplus']]],
+   ['Compliance', [['compliance', 'My Compliance', 'cliplist'], ['calendar', 'Compliance Calendar', 'caldays'], ['history', 'Compliance History', 'history']]],
+   ['', [['settings', 'Settings', 'sliders']]]];
   if (P2.isAdmin()) n.push(['Administration', [['admin-companies', 'Company assessments', 'db'], ['admin-review', 'Rule execution & review', 'tree'],
    ['admin-jobs', 'Background jobs & tasks', 'clock'], ['admin-templates', 'Template review', 'review']]]);
   return n;

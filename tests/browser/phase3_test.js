@@ -34,6 +34,32 @@ const setFile = (input, name, body, type) => { const dt = new w.DataTransfer(); 
  // Phase 4 (Part 10) extended the Phase 3 navigation; the compliance pages keep their names
  ok(JSON.stringify(labels) === JSON.stringify(['Home', 'Company Overview', 'Directors', 'Shareholders', 'Meetings', 'Resolutions', 'Corporate Events', 'Document Repository', 'Document Generator', 'My Compliance', 'Compliance Calendar', 'Compliance History', 'Organisation settings', 'Settings']), 'navigation matches the required structure: ' + labels.join(', '));
  ok(qa('#nav h4').map(h => h.textContent).join('|') === 'My company|Governance|Documents|Compliance', 'navigation group headings');
+ {  // sidebar (site/sidebar.js): expandable groups, collapsed rail, drawer
+  const grp = n => qa('#nav .ng').find(g => g.dataset.g === n), R = w.document.documentElement;
+  await go('calendar');
+  ok(await until(() => grp('Compliance')?.classList.contains('open') && grp('Compliance').querySelector('.ngh').getAttribute('aria-expanded') === 'true'), 'the active page\'s group opens by itself');
+  ok(q('#nav a.on')?.getAttribute('href') === '#calendar' && q('#nav a.on').getAttribute('aria-current') === 'page', 'active page marked');
+  await go('task/x'); ok(q('#nav a.on')?.getAttribute('href') === '#compliance', 'a nested route highlights its parent page');
+  const gov = grp('Governance'), was = gov.classList.contains('open');
+  gov.querySelector('.ngh').click(); ok(gov.classList.contains('open') !== was && gov.querySelector('.ngh').getAttribute('aria-expanded') === String(!was), 'a group header expands and collapses its pages');
+  gov.querySelector('.ngh').click();
+  const before = qa('#nav a').map(a => a.getAttribute('href')).join();
+  q('#navtog').click();
+  ok(R.dataset.nav === 'mini' && w.localStorage.getItem('lot.nav.mini') === '1', 'the sidebar collapses to an icon rail and remembers it');
+  ok(qa('#nav a').map(a => a.getAttribute('href')).join() === before, 'the collapsed rail keeps every destination');
+  grp('Documents').querySelector('.ngh').click();
+  ok(grp('Documents').classList.contains('fly') && getComputedStyle(grp('Documents').querySelector('.ngb')).position === 'fixed', 'in the rail a group opens its pages in a flyout');
+  w.document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+  ok(!grp('Documents').classList.contains('fly'), 'Escape closes the flyout');
+  q('#navtog').click(); ok(!R.dataset.nav && w.localStorage.getItem('lot.nav.mini') === '0', 'the sidebar expands again');
+  q('#navopen').click();
+  if (w.matchMedia('(max-width: 900px)').matches){
+   ok(R.dataset.drawer === 'open' && !q('#navbd').hidden && !q('.side').inert, 'phone width: the menu button opens the drawer with a backdrop');
+   q('#nav a[href="#history"]').click(); await sleep(200);
+   ok(!R.dataset.drawer && q('.side').inert && w.location.hash === '#history', 'choosing a page closes the drawer');
+  } else ok(!R.dataset.drawer, 'desktop width: no drawer');
+  await go('home');
+ }
 
  // ---- dashboard (Part 4)
  ok(await until(() => text().includes('Compliance obligations') && text().includes('Compliance progress') && q('#attn tbody tr')), 'dashboard loads');
