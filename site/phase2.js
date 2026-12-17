@@ -484,25 +484,176 @@ VIEWS.assessment = () => {
 };
 const DOT = {APPLICABLE: 'soon', NOT_APPLICABLE: 'later', CONDITIONAL: 'confirm', INFORMATION_REQUIRED: 'review', PROFESSIONAL_REVIEW_REQUIRED: 'over'};
 
-/* ---- company profile ---- */
+/* ---- company overview (founder-first) ----
+   What to ask comes from the latest assessment: missing_information lists the exact figures, questions and profile fields
+   the rules engine could not decide without. Nothing here decides applicability; every save goes through the existing APIs. */
+const FIN_ALL = ['turnover', 'other_income', 'paid_up_capital', 'outstanding_borrowings', 'bank_borrowings', 'max_bank_borrowings', 'deposits', 'employee_count', 'reserves_and_surplus', 'net_worth', 'net_profit'];
+const FIN_HELP = {
+ turnover: ['Turnover', 'Money from selling your products or services during the year, before any expenses.'],
+ other_income: ['Other income', 'Money from anything else, such as interest on a bank deposit. Enter 0 if none.'],
+ net_profit: ['Net profit or loss', 'What is left after all expenses and tax. Enter a loss as a negative number, for example -250000.', true],
+ net_worth: ['Net worth', 'What the company owns minus what it owes. Usually your share capital plus profits kept in the business, minus losses.', true],
+ reserves_and_surplus: ['Reserves and surplus', 'Profits kept in the business so far. Negative if past losses are larger.', true],
+ max_bank_borrowings: ['Highest bank borrowing', 'The most the company owed to banks or financial institutions at any point in the year. Enter 0 if it never borrowed.'],
+ bank_borrowings: ['Owed to banks at year end', 'Bank or financial-institution loans still unpaid on the last day of the year. Enter 0 if none.'],
+ deposits: ['Deposits accepted', 'Money the company accepted as deposits from its members or the public. Enter 0 if none.'],
+};
+const FIN_STEP1 = ['turnover', 'other_income', 'net_profit', 'net_worth', 'reserves_and_surplus'], FIN_STEP2 = ['max_bank_borrowings', 'bank_borrowings', 'deposits'];
+let FW = null;   // guided financial form: {cid, fy, step, data_status, vals, puc}
+function needsOf(c){
+ const d = CO[c.id], v = d?.view, p = d?.profile, out = {fin: {}, questions: [], profile: new Set(), assessed: !!v};
+ if (!v || !p) return out;
+ for (const i of v.items) for (const m of i.missing_information || []){
+  const pr = m.provide || {};
+  if (pr.kind === 'financials' && pr.fy){
+   const rec = p.financials.find(f => f.financial_year === pr.fy), have = k => rec && rec.data_status !== 'unavailable' && rec[k] != null;
+   const want = [pr.field, ...(pr.field === 'turnover' && pr.fy === fyOf(X.TODAY) ? ['other_income'] : []), ...(pr.field === 'bank_borrowings' ? ['deposits'] : [])];
+   for (const k of want) if (FIN_HELP[k] && !have(k) && !(k === 'turnover' && rec?.data_status === 'no_revenue')) (out.fin[pr.fy] ||= new Set()).add(k);
+  } else if (pr.kind === 'question' && pr.id && !out.questions.includes(pr.id)) out.questions.push(pr.id);
+  else if (pr.kind === 'profile' && pr.field) out.profile.add(pr.field);
+ }
+ return out;
+}
+function profileGaps(k, all){   // mandatory details; with all, also the optional ones shown on the card
+ const g = [];
+ if (k.incorporation_date && !k.cin) g.push('CIN');
+ if (!k.registered_address || !k.registered_state) g.push('registered office');
+ if (k.paid_up_share_capital == null) g.push('paid-up capital');
+ if (all && !k.industry) g.push('industry (optional)');
+ return g;
+}
+function overviewStatus(c, n, gaps){
+ if (!n.assessed) return ['red', 'Action required', 'Finish the questions about your company so we can work out what applies.'];
+ const finN = Object.keys(n.fin).length, other = n.questions.length + [...n.profile].filter(f => f !== 'paid_up_share_capital').length;
+ if (finN || other || gaps.length) return ['or', 'Information required', 'A few details are missing. Until they are added, some requirements can\'t be confirmed.'];
+ return ['gr', 'Profile looks good', 'We have what we need to work out your requirements. Keep it up to date as things change.'];
+}
+const fyLabel = fy => `FY ${fy.slice(0, 4)}–${fy.slice(5)}`;
 VIEWS.company = () => {
  const c = X.CUR(); if (!c) return homeEmpty();
- const p = CO[c.id]?.profile; if (!p) return '<p class="mute">Loading…</p>';
- const k = p.company, kv = (l, v) => `<div class="kv"><span>${esc(l)}</span><b>${esc(v ?? '—')}</b></div>`;
+ const d = CO[c.id], p = d?.profile; if (!p) return '<p class="mute">Loading…</p>';
+ const k = p.company, n = needsOf(c), gaps = profileGaps(k), canEdit = P2.can('company.update', c) || !c.row?.permissions, canDel = P2.can('company.delete', c);
+ if (d.docs === undefined){ d.docs = null; api('GET', `/api/companies/${c.id}/documents`).then(r => { d.docs = r.documents.length; X.render(); }).catch(() => { d.docs = false; }); }
+ const [tone, label, why] = overviewStatus(c, n, gaps);
+ const office = [k.registered_city, k.registered_state].filter(Boolean).join(', ');
+ const idf = (l, v, cls = '') => `<div class="cov-f ${cls}"><span>${esc(l)}</span><b>${v}</b></div>`;
+ const missing = t => `<span class="cov-miss">${esc(t)}</span>`;
+ const finYears = Object.keys(n.fin).sort();
+ const act = (icon, title, text, meta, btn) => `<li class="cov-need"><span class="ic">${X.ic(icon)}</span><div><b>${esc(title)}</b><p>${esc(text)}</p>${meta ? `<p class="sm mute">${meta}</p>` : ''}</div>${btn}</li>`;
+ const needs = [
+  ...(!n.assessed ? [act('list', 'Answer the questions about your company', 'A few short questions about how your company works. We use them to work out which requirements apply.', '', '<a class="btn pri" href="#questionnaire">Start</a>')] : []),
+  ...(finYears.length ? [act('file', 'Add your financial information', 'This helps us identify the requirements that apply to your company.',
+    finYears.map(fy => `${esc(fyLabel(fy))}${fy === fyOf(X.TODAY) ? ' (this year, so far)' : ''}: ${n.fin[fy].size} figure${n.fin[fy].size === 1 ? '' : 's'} needed`).join(' · '),
+    canEdit ? `<button class="btn pri" data-p2="fw-start" data-fy="${esc(finYears[0])}">Add information</button>` : '')] : []),
+  ...(n.profile.has('paid_up_share_capital') && !finYears.length ? [act('building', 'Add your paid-up capital', 'The amount shareholders have paid for their shares. Several rules depend on it.', '', canEdit ? '<button class="btn pri" data-p2="co-edit">Add information</button>' : '')] : []),
+  ...(n.questions.length ? [act('list', `Answer ${n.questions.length} question${n.questions.length === 1 ? '' : 's'} about your company`, 'Short yes-or-no questions about how your company works. Each one tells us whether a requirement applies.', '', `<a class="btn" href="#questionnaire" data-p2="q-goto" data-q="${esc(n.questions[0])}">Answer questions</a>`)] : []),
+  ...(n.profile.has('directors') ? [act('users', 'Complete your directors\' details', 'We need each director\'s DIN and whether they live in India.', '', '<a class="btn" href="#directors">Open directors</a>')] : []),
+  ...(n.profile.has('incorporation_date') ? [act('cal', 'Add your incorporation date', 'Most deadlines are counted from the date the company was registered.', '', canEdit ? '<button class="btn" data-p2="co-edit">Add date</button>' : '')] : [])];
+ const dirs = p.directors.filter(x => x.status === 'active').length, shs = p.shareholders.length;
+ const finAdded = p.financials.some(f => f.data_status !== 'unavailable');
+ const row = (icon, t, sub, st, stTone, href, attrs = '') => `<li><a class="cov-row" href="${href}" ${attrs}><span class="ic">${X.ic(icon)}</span><span class="cov-rt"><b>${esc(t)}</b><span>${sub}</span></span><span class="cov-st ${stTone}">${esc(st)}</span><span class="cov-go" aria-hidden="true">›</span></a></li>`;
+ const setup = [
+  row('building', 'Company details', profileGaps(k, true).length ? `Missing: ${esc(profileGaps(k, true).join(', '))}` : 'Name, registration and registered office', gaps.length ? 'Needed' : 'Added', gaps.length ? 'or' : 'gr', '#company', canEdit ? 'data-p2="co-edit"' : 'data-p2="co-more"'),
+  row('users', 'Directors and shareholders', `${dirs} director${dirs === 1 ? '' : 's'} · ${shs} shareholder${shs === 1 ? '' : 's'}`, !dirs || !shs || n.profile.has('directors') ? 'Needed' : 'Review when needed', !dirs || !shs || n.profile.has('directors') ? 'or' : '', !dirs || n.profile.has('directors') ? '#directors' : '#shareholders'),
+  row('file', 'Financial information', finYears.length ? `${finYears.map(fyLabel).join(', ')} needed` : finAdded ? 'Figures added' : 'We\'ll ask when your requirements depend on it', finYears.length ? 'Needed' : finAdded ? 'Added' : 'Not needed yet', finYears.length ? 'or' : finAdded ? 'gr' : '', '#company', finYears.length && canEdit ? `data-p2="fw-start" data-fy="${esc(finYears[0])}"` : 'data-p2="co-more"'),
+  row('list', 'Questions about your company', !n.assessed ? 'Not finished yet' : n.questions.length ? `${n.questions.length} to answer` : 'Answered', !n.assessed || n.questions.length ? 'Needed' : 'Added', !n.assessed || n.questions.length ? 'or' : 'gr', '#questionnaire'),
+  row('folder', 'Company documents', d.docs ? `${d.docs} document${d.docs === 1 ? '' : 's'} on file` : 'Certificate of incorporation, MOA, AOA and others', 'Optional', '', '#repository')];
  const years = [...new Set([...p.financials.map(f => f.financial_year), ...(k.incorporation_date ? companyYears(k.incorporation_date) : [])])].sort().reverse();
- return `<h1>Company profile</h1><p class="lede">The information we use to work out your obligations. Changes are re-checked automatically.</p>
- <div class="card"><div class="sech"><h2>${esc(k.company_name)}</h2><button class="btn" data-p2="co-edit">Edit details</button></div>
- <div class="cogrid">${kv('Type', 'Private Limited Company')}${kv('CIN', k.cin)}${kv('Incorporated', k.incorporation_date ? X.fmt(X.pd(k.incorporation_date)) : 'Not yet')}${kv('Financial year ends', '31 March')}
- ${kv('Paid-up capital', money(k.paid_up_share_capital))}${kv('Authorised capital', money(k.authorised_share_capital))}${kv('Industry', k.industry)}${kv('Last updated', dateS(k.updated_at))}
- <div class="kv wide"><span>Registered office</span><b>${esc([k.registered_address, k.registered_city, k.registered_state, k.pin_code].filter(Boolean).join(', ') || '—')}</b></div></div>
- <div class="cosz"><h3>Size category</h3><p>${c.small == null ? 'We need more information to tell whether this is a small company.' : c.small ? 'This is a small company under s.2(85): lighter rules apply for board meetings, the annual return and the directors\' report.' : 'This is not a small company: the standard rules apply.'}</p>
- ${c.sample ? '<p class="sm mute">Sample company with fictional data.</p>' : ''}</div></div>
- <section class="card sec"><div class="sech"><h2>Financial information by year</h2></div><p class="sm mute">Last financial year's figures decide most size tests. This year's figures are used for the audit-report test.</p>
- <div class="scroll"><table class="stack"><thead><tr><th>Financial year</th><th>Status</th><th>Turnover</th><th>Net profit</th><th>Net worth</th><th>Highest bank borrowing</th><th></th></tr></thead><tbody>
- ${years.map(fy => { const f = p.financials.find(x => x.financial_year === fy); return `<tr><td data-l="Financial year">FY ${esc(fy)}</td><td data-l="Status">${f ? esc(DS[f.data_status]) : '<span class="pill or">Not provided</span>'}</td><td data-l="Turnover">${money(f?.turnover)}</td><td data-l="Net profit">${money(f?.net_profit)}</td><td data-l="Net worth">${money(f?.net_worth)}</td><td data-l="Highest bank borrowing">${money(f?.max_bank_borrowings)}</td><td><button class="btn sm" data-p2="fin-edit" data-fy="${esc(fy)}">${f ? 'Edit' : 'Add'}</button>${f ? ` <button class="btn sm ghost" data-p2="fin-del" data-fy="${esc(fy)}">Remove</button>` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="mute">Add your incorporation date to see the financial years we need.</td></tr>'}</tbody></table></div></section>
- <div class="wnav"><span style="display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="#questionnaire">Review questionnaire answers</a><a class="btn" href="#assessment">View applicability assessment</a></span>
- ${c.sample ? '' : `<button class="btn ghost" data-p2="co-archive">Remove this company</button>`}</div>`;
+ const kv = (l, v) => `<div class="kv"><span>${esc(l)}</span><b>${esc(v ?? '—')}</b></div>`;
+ return `<div class="cov-head"><div><h1>Company Overview</h1><p class="lede">Your company details and the information we use to manage compliance.</p></div>
+ ${canEdit ? '<button class="btn" data-p2="co-edit">Edit company details</button>' : ''}</div>
+ <section class="card cov-id"><div class="cov-idh"><div><h2>${esc(k.company_name)}</h2>${c.sample ? '<span class="sm mute">Sample company with fictional data</span>' : ''}</div>
+  <div class="cov-status ${tone}" role="status"><span class="dot"></span><div><b>${esc(label)}</b><span>${esc(why)}</span></div></div></div>
+  <div class="cov-fields">${idf('Company type', 'Private Limited Company')}${idf('Incorporated', k.incorporation_date ? esc(X.fmt(X.pd(k.incorporation_date))) : 'Not yet')}
+   ${idf('Industry', k.industry ? esc(k.industry) : missing('Not added'))}${idf('Registered office', office ? esc(office) : missing('Not added'), 'wide')}${idf('Financial year ends', '31 March')}</div></section>
+ ${needs.length ? `<section class="card sec cov-needs"><div class="sech"><h2>A little information needed</h2><span class="sm mute">${needs.length} item${needs.length === 1 ? '' : 's'}</span></div>
+  <ul>${needs.join('')}</ul>${canEdit ? '' : '<p class="sm mute">Someone who can edit this company\'s details can add this information.</p>'}</section>` : ''}
+ <section class="card sec"><div class="sech"><h2>Your company setup</h2></div><ul class="cov-rows">${setup.join('')}</ul></section>
+ <details class="card sec cov-more" id="covmore" ${FW?.openMore ? 'open' : ''}><summary><h2>View all company details</h2><span class="sm mute">CIN, capital, classification and figures by year</span></summary>
+  <h3>Registration and capital</h3>
+  <div class="cogrid">${kv('CIN', k.cin)}${kv('Paid-up capital', money(k.paid_up_share_capital))}${kv('Authorised capital', money(k.authorised_share_capital))}${kv('Industry', k.industry)}
+   <div class="kv wide"><span>Registered office</span><b>${esc([k.registered_address, k.registered_city, k.registered_state, k.pin_code].filter(Boolean).join(', ') || '—')}</b></div>${kv('Last updated', dateS(k.updated_at))}</div>
+  <h3>Company classification</h3><p>${c.small == null ? 'We need more information to tell whether this is a small company.' : c.small ? 'This is a small company under s.2(85) of the Companies Act: lighter rules apply for board meetings, the annual return and the directors\' report.' : 'This is not a small company, so the standard rules apply.'} <span class="sm mute">Worked out automatically from your figures.</span></p>
+  <h3>Financial information by year</h3><p class="sm mute">Last financial year's figures decide most size tests. This year's figures are used for the audit-report test.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>Financial year</th><th>Status</th><th>Turnover</th><th>Net profit</th><th>Net worth</th><th>Highest bank borrowing</th><th></th></tr></thead><tbody>
+  ${years.map(fy => { const f = p.financials.find(x => x.financial_year === fy); return `<tr><td data-l="Financial year">FY ${esc(fy)}</td><td data-l="Status">${f ? esc(DS[f.data_status]) : '<span class="pill">Not provided</span>'}</td><td data-l="Turnover">${money(f?.turnover)}</td><td data-l="Net profit">${money(f?.net_profit)}</td><td data-l="Net worth">${money(f?.net_worth)}</td><td data-l="Highest bank borrowing">${money(f?.max_bank_borrowings)}</td><td>${canEdit ? `<button class="btn sm" data-p2="fin-edit" data-fy="${esc(fy)}">${f ? 'Edit' : 'Add'}</button>${f ? ` <button class="btn sm ghost" data-p2="fin-del" data-fy="${esc(fy)}">Remove</button>` : ''}` : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="mute">Add your incorporation date to see the financial years we need.</td></tr>'}</tbody></table></div>
+  <div class="toolbar"><a class="btn" href="#questionnaire">Review questionnaire answers</a><a class="btn" href="#assessment">View applicability assessment</a></div>
+  ${canDel && !c.sample ? `<div class="cov-danger"><div><b>Remove this company</b><p class="sm mute">Hides the company for everyone in your organisation. Its records are kept on the server. Organisation owners can also do this from Organisation settings.</p></div><button class="btn ghost" data-p2="co-archive">Remove company</button></div>` : ''}
+ </details>`;
 };
+/* guided financial information: only the figures the assessment is missing for that year */
+function fwFields(){
+ const c = X.CUR(), n = needsOf(c), want = n.fin[FW.fy] || new Set(FW.asked || []);
+ FW.asked ||= [...want];
+ const ask = new Set(FW.asked), noRev = FW.data_status === 'no_revenue';
+ return {s1: FIN_STEP1.filter(f => ask.has(f) && !(noRev && ['turnover', 'other_income'].includes(f))), s2: FIN_STEP2.filter(f => ask.has(f)),
+  puc: CO[c.id].profile.company.paid_up_share_capital == null};
+}
+function fwSteps(){
+ if (FW.data_status === 'unavailable') return ['status', 'review'];
+ const f = fwFields();
+ return ['status', ...(f.s1.length ? ['s1'] : []), ...(f.s2.length || f.puc ? ['s2'] : []), 'review'];
+}
+const FW_TITLE = {status: 'This year', s1: 'Financial details', s2: 'Capital and borrowing', review: 'Review'};
+function fwMoney(k, help){
+ const [label, text, signed] = FIN_HELP[k] || ['Paid-up capital', help];
+ const v = k === 'paid_up_share_capital' ? FW.puc : FW.vals[k];
+ return `<label class="fld cov-money"><span>${esc(label)}</span><span class="cov-inr"><i aria-hidden="true">₹</i><input name="${k}" type="number" step="1" ${signed ? '' : 'min="0"'} inputmode="numeric" value="${esc(v ?? '')}" aria-describedby="fwh-${k}"></span>
+  <small id="fwh-${k}">${esc(text)}</small><small class="cov-words" data-words="${k}">${v != null && v !== '' ? esc(X.inr(+v)) : ''}</small></label>`;
+}
+function fwRender(){
+ const c = X.CUR(), steps = fwSteps(); FW.step = Math.min(FW.step, steps.length - 1);
+ const st = steps[FW.step], f = fwFields(), fy = FW.fy, cur = fy === fyOf(X.TODAY);
+ const bar = `<ol class="rs-wsteps cov-steps">${steps.map((s, i) => `<li ${i === FW.step ? 'aria-current="step"' : ''} class="${i < FW.step ? 'done' : ''}"><span>${i + 1}</span>${esc(FW_TITLE[s])}</li>`).join('')}</ol>`;
+ let body = '';
+ if (st === 'status') body = `<p>${cur ? `This is the financial year in progress (1 April ${fy.slice(0, 4)} to today). Figures so far are fine; you can update them later.` : `The financial year from 1 April ${fy.slice(0, 4)} to 31 March 20${fy.slice(5)}.`}</p>
+  <fieldset class="fld"><legend>Did the company earn any revenue in ${esc(fyLabel(fy))}?</legend><div class="opts">${[['no_revenue', 'No revenue yet', 'We will record turnover as ₹0.'], ['actual', 'Yes, it earned revenue', 'You will enter the amounts next.'], ['unavailable', 'I don\'t have the figures yet', 'Nothing is saved for this year; we will ask again later.']].map(([v, l, h]) => `<label class="opt"><input type="radio" name="data_status" value="${v}" ${FW.data_status === v ? 'checked' : ''} required><span><b>${l}</b><small class="mute"> ${h}</small></span></label>`).join('')}</div></fieldset>`;
+ else if (st === 's1') body = `<p class="sm mute">Your accountant or your accounting software has these figures. Enter whole rupees.</p><div class="fgrid">${f.s1.map(k => fwMoney(k)).join('')}</div>`;
+ else if (st === 's2') body = `<p class="sm mute">Enter 0 where something doesn't apply to your company.</p><div class="fgrid">${f.puc ? fwMoney('paid_up_share_capital', 'The total amount shareholders have paid for their shares. Saved to your company details.') : ''}${f.s2.map(k => fwMoney(k)).join('')}</div>`;
+ else {
+  const rows = FW.data_status === 'unavailable' ? [] : [...(f.puc && FW.puc !== '' && FW.puc != null ? [['Paid-up capital', FW.puc, 's2']] : []), ...[...f.s1, ...f.s2].map(k => [FIN_HELP[k][0], FW.vals[k], f.s1.includes(k) ? 's1' : 's2'])];
+  body = `<dl class="cov-review"><div><dt>${esc(fyLabel(fy))}</dt><dd>${esc(DS[FW.data_status] || '')} <button type="button" class="btn sm ghost" data-p2="fw-go" data-s="status">Change</button></dd></div>
+   ${rows.map(([l, v, s]) => `<div><dt>${esc(l)}</dt><dd>${v === '' || v == null ? '<span class="cov-miss">Left blank</span>' : esc(X.inr(+v))} <button type="button" class="btn sm ghost" data-p2="fw-go" data-s="${s}">Edit</button></dd></div>`).join('')}</dl>
+   ${FW.data_status === 'unavailable' ? '<p class="note">Nothing will be recorded for this year. Requirements that depend on these figures stay marked as needing information.</p>' : rows.some(r => r[1] === '' || r[1] == null) ? '<p class="note">Figures left blank stay marked as needed. You can add them later.</p>' : ''}
+   <p class="sm mute">When you save, we re-check which requirements apply. Figures you entered earlier for this year are kept.</p>`;
+ }
+ const last = st === 'review';
+ dlg(`Financial information · ${esc(fyLabel(fy))}`, `${bar}<form data-p2form="fw" novalidate>${body}<div class="ferr"></div>
+  <div class="wnav">${FW.step ? '<button type="button" class="btn ghost" data-p2="fw-back">Back</button>' : '<button type="button" class="btn ghost" data-close>Cancel</button>'}<button class="btn pri">${last ? 'Save information' : 'Continue'}</button></div></form>`);
+}
+function fwRead(form){
+ const e = {};
+ for (const el of form.querySelectorAll('input[type=number]')){
+  const raw = el.value.trim();
+  if (raw === ''){ if (el.name === 'paid_up_share_capital') FW.puc = ''; else FW.vals[el.name] = ''; continue; }
+  const v = Number(raw), signed = FIN_HELP[el.name]?.[2];
+  if (!Number.isFinite(v) || !Number.isInteger(v)) e[el.name] = 'Enter a whole number of rupees, without commas or decimals.';
+  else if (!signed && v < 0) e[el.name] = 'This can\'t be negative.';
+  else if (Math.abs(v) > 1e14) e[el.name] = 'This amount is too large.';
+  if (el.name === 'paid_up_share_capital') FW.puc = raw; else FW.vals[el.name] = raw;
+ }
+ if (form.querySelector('input[name=data_status]')) FW.data_status = form.querySelector('input[name=data_status]:checked')?.value || null;
+ return e;
+}
+async function fwSubmit(form){
+ const err = form.querySelector('.ferr'), steps = fwSteps(), st = steps[FW.step];
+ const e = fwRead(form);
+ if (st === 'status' && !FW.data_status){ err.innerHTML = '<p class="err">Choose one of the options.</p>'; return; }
+ if (Object.keys(e).length){ err.innerHTML = `<ul class="errs">${Object.entries(e).map(([k, v]) => `<li><b>${esc((FIN_HELP[k] || ['Paid-up capital'])[0])}</b>: ${esc(v)}</li>`).join('')}</ul>`; return; }
+ if (st !== 'review'){ FW.step++; fwRender(); return; }
+ const c = X.CUR(), old = CO[c.id].profile.financials.find(x => x.financial_year === FW.fy) || {};
+ const body = {data_status: FW.data_status};
+ if (FW.data_status !== 'unavailable'){
+  for (const k of FIN_ALL) body[k] = old.data_status === 'unavailable' ? null : (old[k] ?? null);   // keep what was entered before
+  for (const [k, v] of Object.entries(FW.vals)) if (v !== '' && v != null) body[k] = Number(v);
+  if (FW.data_status === 'no_revenue') body.turnover = 0;
+  if (FW.data_status === 'actual' && old.data_status === 'estimate') body.data_status = 'estimate';   // keep figures marked as estimates
+ }
+ let r;
+ if (FW.puc !== '' && FW.puc != null && CO[c.id].profile.company.paid_up_share_capital == null) await api('PUT', `/api/companies/${c.id}`, {paid_up_share_capital: Number(FW.puc)});
+ r = await api('PUT', `/api/companies/${c.id}/financials/${FW.fy}`, body);
+ FW = null; X.$('#dlg').close(); await refresh(c.id, reassessMsg(r.reassessment, 'Financial information saved.'));
+}
 function companyYears(inc){
  const cur = fyOf(X.TODAY), out = [cur], start = X.pd(cur.slice(0, 4) + '-04-01');
  if (X.pd(inc) < start) out.push(fyOf(new Date(start.getFullYear() - 1, 5, 1)));
@@ -641,6 +792,7 @@ document.addEventListener('submit', async e => {
  try {
   if (kind.startsWith('w')) return await wizardSubmit(kind, form);
   if (kind === 'q') return await submitQ(form, e.submitter?.value || 'save');
+  if (kind === 'fw') return await fwSubmit(form);
   if (kind === 'co'){
    const body = {company_name: f.company_name, cin: f.cin.toUpperCase() || null, incorporation_date: f.incorporation_date || null, paid_up_share_capital: num(f.paid_up_share_capital),
     authorised_share_capital: num(f.authorised_share_capital), registered_address: f.registered_address || null, registered_city: f.registered_city || null,
@@ -650,7 +802,8 @@ document.addEventListener('submit', async e => {
   } else if (kind === 'fin'){
    const fy = form.dataset.fy, g = k => f[`${fy}.${k}`], st = g('data_status');
    if (!st){ err.innerHTML = '<p class="err">Choose one of the three options.</p>'; return; }
-   const body = {data_status: st};
+   const old = CO[c.id].profile.financials.find(x => x.financial_year === fy) || {}, body = {data_status: st};
+   if (st !== 'unavailable') for (const k of ['paid_up_capital', 'outstanding_borrowings', 'employee_count']) body[k] = old.data_status === 'unavailable' ? null : (old[k] ?? null);   // not on this form: keep them
    if (st !== 'unavailable') for (const k of ['turnover', 'other_income', 'net_profit', 'net_worth', 'reserves_and_surplus', 'bank_borrowings', 'max_bank_borrowings', 'deposits']) body[k] = num(g(k));
    if (st === 'no_revenue') body.turnover = 0;
    const r = await api('PUT', `/api/companies/${c.id}/financials/${fy}`, body);
@@ -677,6 +830,10 @@ document.addEventListener('submit', async e => {
  } catch (x) { if (err) err.innerHTML = errList(x); else X.toast(x.message, 'err'); }
  finally { if (btn && document.contains(btn)) btn.disabled = false; }
 });
+document.addEventListener('input', e => {
+ const t = e.target; if (!t.closest?.('.cov-money')) return;
+ const w = t.closest('form')?.querySelector(`[data-words="${t.name}"]`); if (w) w.textContent = t.value === '' || !Number.isFinite(+t.value) ? '' : X.inr(+t.value);
+});
 document.addEventListener('change', e => {
  const t = e.target;
  if (t.matches('[data-p2="adm-version"]')){ ADM.version = t.value; ADM.data = null; X.render(); }
@@ -702,7 +859,13 @@ document.addEventListener('click', async e => {
   else if (a === 'q-prev'){ Q.cat = Math.max(0, Q.cat - 1); X.render(); }
   else if (a === 'q-goto'){ e.preventDefault(); if (X.$('#dlg').open) X.$('#dlg').close(); Q = {cid: c.id, data: null, cat: 0, goto: t.dataset.q}; location.hash = 'questionnaire'; loadQ(); }
   else if (a === 'ob'){ e.stopImmediatePropagation(); if (window.P3) P3.openObligation(t.dataset.ob); }
-  else if (a === 'co-edit') editCompany();
+  else if (a === 'co-edit'){ e.preventDefault(); editCompany(); }
+  else if (a === 'co-more'){ e.preventDefault(); const m = X.$('#covmore'); if (m){ m.open = true; m.scrollIntoView({behavior: 'smooth', block: 'start'}); } }
+  else if (a === 'fw-start'){ e.preventDefault(); const old = CO[c.id].profile.financials.find(x => x.financial_year === t.dataset.fy);
+   if (!FW || FW.cid !== c.id || FW.fy !== t.dataset.fy) FW = {cid: c.id, fy: t.dataset.fy, step: 0, data_status: old && old.data_status !== 'unavailable' ? (old.data_status === 'estimate' ? 'actual' : old.data_status) : null, vals: {}, puc: null};
+   fwRender(); }
+  else if (a === 'fw-back'){ fwRead(t.closest('#dlg').querySelector('form')); FW.step = Math.max(0, FW.step - 1); fwRender(); }
+  else if (a === 'fw-go'){ FW.step = Math.max(0, fwSteps().indexOf(t.dataset.s)); fwRender(); }
   else if (a === 'co-archive') confirmDel(`Remove ${c.name} from your account? Its records are kept on the server but it will no longer be shown.`, async () => { await api('DELETE', `/api/companies/${c.id}`); X.$('#dlg').close(); X.getS().current = null; await refresh(null, 'Company removed.'); location.hash = 'home'; });
   else if (a === 'fin-edit'){ e.preventDefault(); if (location.hash !== '#company') location.hash = 'company'; editFin(t.dataset.fy); }
   else if (a === 'fin-del') confirmDel(`Remove the FY ${t.dataset.fy} figures? Requirements that depend on them will need information again.`, async () => { const r = await api('DELETE', `/api/companies/${c.id}/financials/${t.dataset.fy}`); X.$('#dlg').close(); await refresh(c.id, reassessMsg(r.reassessment, 'Figures removed.')); });
