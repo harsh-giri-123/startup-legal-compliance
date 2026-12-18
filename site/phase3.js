@@ -431,15 +431,110 @@ VIEWS['my-documents'] = () => {
  <section class="card sec"><div class="sech"><h2>Templates</h2><a class="btn sm" href="#templates">Browse templates</a></div><p class="sm mute">Starting points for board resolutions, notices and registers. Have them checked by your CA or CS before use.</p></section>`;
 };
 
-/* ---- notifications ---- */
-VIEWS.notifications = () => {
- if (!N.items){ if (!N.loading){ N.loading = true; L.api('GET', '/api/notifications?limit=100').then(r => { N.items = r.items; N.unread = r.unread; drawBell(); }).catch(e => X.toast(e.message, 'err')).finally(() => { N.loading = false; X.render(); }); } return `<h1>Notifications</h1>${loading}`; }
- return `<h1>Notifications</h1><p class="lede">Reminders and updates about your companies' compliance tasks. Change what you receive in <a href="#settings">Settings</a>.</p>
- <div class="wnav" style="margin:0 0 12px"><span class="sm mute">${N.unread} unread</span>${N.unread ? '<button class="btn sm" data-p3="readall">Mark all as read</button>' : ''}</div>
- <section class="card">${N.items.length ? `<ul class="list notif">${N.items.map(n => `<li class="row ${n.read_at ? '' : 'unread'}"><span class="dot ${n.notification_type === 'overdue' ? 'over' : n.read_at ? 'later' : 'soon'}"></span>
-  <div><div class="t">${esc(n.title)}${n.is_sample ? ' <span class="pill">Sample</span>' : ''}</div><div class="s">${esc(n.message)}</div><div class="s">${esc(n.company_name || '')} · ${esc(ago(n.created_at))}</div></div>
-  <span></span><span class="acts">${n.task_id ? `<button class="btn sm" data-p3="nopen" data-id="${esc(n.id)}" data-task="${esc(n.task_id)}" data-co="${esc(n.company_id || '')}">Open task</button>` : ''}${n.read_at ? '' : ` <button class="btn sm ghost" data-p3="nread" data-id="${esc(n.id)}">Mark read</button>`}</span></li>`).join('')}</ul>` : '<p class="empty">No notifications yet.</p>'}</section>`;
+/* ---- notifications (notification centre) ----
+   The server filters and pages (GET /api/notifications?category=&unread=&org=&before=); this view groups by day and picks
+   one action per row. Showing a row never marks it read: opening it, or the row menu, does. */
+const NC = {tab: 'all', org: '', pages: null, key: null, loading: false, more: false};
+const NC_TABS = [['all', 'All'], ['unread', 'Unread'], ['compliance', 'Compliance'], ['company', 'Company updates']];
+const ncQuery = (before) => qs({limit: 30, unread: NC.tab === 'unread' ? 1 : '', category: ['compliance', 'company'].includes(NC.tab) ? NC.tab : '', org: NC.org, before});
+function ncLoad(append){
+ const key = ncQuery();
+ if (!append && NC.key === key && NC.pages) return;
+ if (NC.loading) return;
+ NC.loading = true; NC.more = !!append;
+ const before = append ? NC.pages.next : '';
+ L.api('GET', '/api/notifications' + ncQuery(before)).then(r => {
+  if (append && NC.key === key) r.items = [...NC.pages.items, ...r.items];
+  NC.pages = r; NC.key = key; N.unread = r.unread; drawBell();
+ }).catch(e => { X.toast(e.message, 'err'); if (/organisation/.test(e.message)){ NC.org = ''; } }).finally(() => { NC.loading = false; NC.more = false; X.render(); });
+}
+const ncReset = () => { NC.key = null; NC.pages = null; };
+function ncKind(n){
+ const done = ['completed', 'not_required'].includes(n.task_status);
+ if (n.task_id && done && ['overdue', 'deadline_reminder'].includes(n.notification_type)) return ['Completed since', 'gr'];
+ return ({overdue: [n.follow_up ? 'Still overdue' : 'Action required', 'red'], deadline_reminder: ['Upcoming deadline', 'amb'], task_generated: ['New tasks', 'blu'],
+  task_assigned: ['Assigned to you', 'blu'], task_status: ['Task update', ''], task_completed: ['Completed', 'gr'], legal_change: ['Legal update', 'blu'],
+  corporate_event: /needs attention/i.test(n.title) ? ['Action required', 'amb'] : ['Company update', 'blu']})[n.notification_type] || ['Update', ''];
+}
+const ncTitle = n => (['overdue', 'deadline_reminder', 'task_status', 'task_completed', 'task_assigned'].includes(n.notification_type) && n.task_title) ? n.task_title
+ : n.title.replace(/^(Still overdue|Overdue|Due (today|in \d+ days?)):\s*/, '');
+function ncDetail(n){
+ const open = n.task_id && n.due_date && !['completed', 'not_required'].includes(n.task_status);
+ if (['overdue', 'deadline_reminder'].includes(n.notification_type) && n.task_id){
+  if (!open) return n.task_status ? 'Marked as done. No action needed.' : '';
+  const d = daysTo(n.due_date);
+  return d < 0 ? `Was due ${dS(n.due_date)} · Overdue by ${-d} day${d === -1 ? '' : 's'}` : d === 0 ? `Due today · ${dS(n.due_date)}` : `Due ${dS(n.due_date)} · In ${d} day${d === 1 ? '' : 's'}`;
+ }
+ const m = n.company_name && n.message.startsWith(n.company_name + ': ') ? n.message.slice(n.company_name.length + 2) : n.message;
+ return m.charAt(0).toUpperCase() + m.slice(1);
+}
+function ncAction(n){
+ if (n.task_id) return ['View obligation', `task/${n.task_id}`];
+ if (n.event_id) return ['View event', `event/${n.event_id}`];
+ if (n.notification_type === 'task_generated') return ['View compliance', 'compliance'];
+ return ['View company', 'company'];
+}
+const ncWhen = s => { const t = new Date(s); if (isNaN(t)) return dS(s); const mins = Math.round((Date.now() - t) / 6e4);
+ if (mins < 1) return 'Just now'; if (mins < 60) return `${mins} min ago`; if (mins < 24 * 60 && t.toDateString() === new Date().toDateString()) return `${Math.round(mins / 60)} h ago`;
+ return `${X.fmtS(t)} · ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`; };
+function ncGroup(s){
+ const t = new Date(s), now = new Date(), day = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+ const diff = Math.round((day(now) - day(t)) / 864e5), monday = (now.getDay() + 6) % 7;
+ return diff <= 0 ? 'Today' : diff === 1 ? 'Yesterday' : diff <= monday ? 'Earlier this week' : 'Earlier';
+}
+function ncRow(n, multiOrg){
+ const [label, tone] = ncKind(n), [act, href] = ncAction(n), unread = !n.read_at, detail = ncDetail(n);
+ return `<li class="nc-item ${unread ? 'unread' : ''}" data-id="${esc(n.id)}">
+  <span class="nc-dot" ${unread ? 'aria-label="Unread"' : 'aria-hidden="true"'}></span>
+  <a class="nc-main" href="#${esc(href)}" data-p3="nc-open" data-id="${esc(n.id)}" data-href="${esc(href)}" data-co="${esc(n.company_id || '')}" data-org="${esc(n.organisation_id || '')}">
+   <span class="nc-top"><span class="nc-label ${tone}">${esc(label)}</span>${n.is_sample ? '<span class="pill">Sample</span>' : ''}</span>
+   <b class="nc-title">${esc(ncTitle(n))}</b>
+   ${detail ? `<span class="nc-detail">${esc(detail)}</span>` : ''}
+   <span class="nc-meta">${n.company_name ? `<span>${esc(n.company_name)}${multiOrg && n.organisation_name ? ` <span class="mute">· ${esc(n.organisation_name)}</span>` : ''}</span>` : ''}<span class="mute">${esc(ncWhen(n.created_at))}</span></span></a>
+  <span class="nc-acts"><a class="btn sm" href="#${esc(href)}" data-p3="nc-open" data-id="${esc(n.id)}" data-href="${esc(href)}" data-co="${esc(n.company_id || '')}" data-org="${esc(n.organisation_id || '')}">${esc(act)}</a>
+   <details class="xmenu nc-menu"><summary class="btn sm ghost" aria-label="More actions for this notification"><span class="vh">More</span></summary><div class="xm" role="menu">
+    ${unread ? `<button type="button" role="menuitem" data-p3="nc-read" data-id="${esc(n.id)}">Mark as read</button>` : `<button type="button" role="menuitem" data-p3="nc-unread" data-id="${esc(n.id)}">Mark as unread</button>`}</div></details></span></li>`;
+}
+const ncScopeUnread = r => {   // unread under the current filters: what "Mark all as read" would change
+ const cat = ['compliance', 'company'].includes(NC.tab) ? NC.tab : null, org = NC.org && (r.organisations || []).find(o => o.id === NC.org);
+ if (cat && org) return r.items.some(n => !n.read_at) || !!r.next;
+ return org ? org.unread : cat ? (r.unread_by_category || {})[cat] : r.unread;
 };
+VIEWS.notifications = () => {
+ ncLoad();
+ const r = NC.pages, head = `<div class="nc-head"><div><h1>Notifications</h1><p class="lede">Important updates and reminders from your companies, all in one place.</p></div>
+  <div class="nc-hacts">${r && ncScopeUnread(r) ? '<button class="btn sm" data-p3="readall">Mark all as read</button>' : ''}<a class="btn sm ghost" href="#settings" data-p3="nc-prefs">${X.ic('gear')} Notification settings</a></div></div>`;
+ if (!r) return `<div class="notif">${head}${loading}</div>`;
+ const orgs = r.organisations || [], multi = orgs.length > 1, cat = r.unread_by_category || {};
+ const badge = k => { const v = k === 'unread' ? r.unread : cat[k]; return v ? `<span class="nc-n">${v}</span>` : ''; };
+ const summary = r.unread ? `${r.unread} unread${multi ? ` across ${orgs.filter(o => o.unread).length} organisation${orgs.filter(o => o.unread).length === 1 ? '' : 's'}` : ''}` : 'No unread notifications';
+ const tabs = `<div class="nc-bar"><div class="tabs nc-tabs" role="tablist" aria-label="Notification categories">${NC_TABS.map(([k, l]) => `<button type="button" role="tab" aria-selected="${NC.tab === k}" class="${NC.tab === k ? 'on' : ''}" data-p3="nc-tab" data-k="${k}">${esc(l)}${badge(k)}</button>`).join('')}</div>
+  ${multi ? `<label class="nc-org"><span>Organisation</span><select data-ncf="org"><option value="">All organisations</option>${orgs.map(o => `<option value="${esc(o.id)}" ${NC.org === o.id ? 'selected' : ''}>${esc(o.name)}${o.unread ? ` (${o.unread})` : ''}</option>`).join('')}</select></label>` : ''}</div>`;
+ const items = r.items;
+ let body;
+ if (!items.length){
+  const [t, s2] = NC.org && NC.tab === 'all' ? ['No notifications are available for this organisation.', ''] : NC.tab === 'unread' ? ['You\'re up to date.', 'Nothing unread.'] : NC.tab === 'all' ? ['You\'re all caught up.', 'There are no new updates at the moment.'] : ['Nothing to show here right now.', ''];
+  body = `<div class="nc-empty"><b>${esc(t)}</b>${s2 ? `<span>${esc(s2)}</span>` : ''}</div>`;
+ } else {
+  const groups = [];
+  for (const n of items){ const g = ncGroup(n.created_at); if (!groups.length || groups[groups.length - 1][0] !== g) groups.push([g, []]); groups[groups.length - 1][1].push(n); }
+  body = groups.map(([g, list]) => `<h2 class="nc-group">${esc(g)}</h2><ul class="nc-list">${list.map(n => ncRow(n, multi)).join('')}</ul>`).join('')
+   + (r.next ? `<div class="nc-more"><button class="btn" data-p3="nc-more" ${NC.loading ? 'disabled' : ''}>${NC.more ? 'Loading…' : 'Show older notifications'}</button></div>` : '');
+ }
+ return `<div class="notif">${head}<p class="nc-sum sm mute" role="status">${esc(summary)}</p>${tabs}<section class="card nc" aria-busy="${NC.loading}">${body}</section></div>`;
+};
+async function ncOpen(t){
+ const id = t.dataset.id, href = t.dataset.href, org = t.dataset.org, co = t.dataset.co;
+ await L.api('POST', '/api/notifications/read', {ids: [id]}).catch(() => {});
+ ncReset();
+ if (org && window.P2.tid && org !== window.P2.tid && window.P2.tenants.some(x => x.id === org)) return window.P2.switchTenant(org, href, co || null);   // other organisation: full switch
+ const S = X.getS(); if (co && S.companies.some(x => x.id === co)){ S.current = co; window.P2.saveLocal(S); }
+ await loadUnread(); location.hash = href;
+}
+document.addEventListener('change', e => {
+ const t = e.target; if (t.dataset?.ncf !== 'org') return;
+ NC.org = t.value; ncReset(); X.render();
+});
 
 /* ---- settings additions ---- */
 function settingsExtra(){
@@ -571,9 +666,12 @@ async function act(a, t, e){
   else if (a === 'wsview'){ WS.view = t.dataset.v; X.render(); X.$(`[data-p3=wsview][data-v=${WS.view}]`)?.focus(); }
   else if (a === 'goto-list'){ e.preventDefault(); F.list = {status: t.dataset.status}; location.hash = 'compliance'; }
   else if (a === 'sync'){ t.disabled = true; const r = await L.api('POST', `${base}/tasks/sync`, {}); await after(c.id, `Tasks checked: ${r.created || 0} new, ${r.updated || 0} updated.`); }
-  else if (a === 'readall'){ const r = await L.api('POST', '/api/notifications/read', {}); N.unread = r.unread ?? 0; N.items = null; drawBell(); X.render(); }
-  else if (a === 'nread'){ const r = await L.api('POST', '/api/notifications/read', {ids: [id]}); N.unread = r.unread ?? Math.max(0, N.unread - 1); N.items = null; drawBell(); X.render(); }
-  else if (a === 'nopen'){ await L.api('POST', '/api/notifications/read', {ids: [id]}).catch(() => {}); N.items = null; const S = X.getS(); if (t.dataset.co && S.companies.some(x => x.id === t.dataset.co)){ S.current = t.dataset.co; window.P2.saveLocal(S); } await loadUnread(); location.hash = `task/${t.dataset.task}`; }
+  else if (a === 'readall'){ const r = await L.api('POST', '/api/notifications/read', {category: ['compliance', 'company'].includes(NC.tab) ? NC.tab : undefined, org: NC.org || undefined}); N.unread = r.unread ?? 0; ncReset(); drawBell(); X.toast('Marked as read.', 'ok'); X.render(); }
+  else if (a === 'nc-read' || a === 'nc-unread'){ const r = await L.api('POST', `/api/notifications/${a === 'nc-read' ? 'read' : 'unread'}`, {ids: [id]}); N.unread = r.unread ?? N.unread; ncReset(); drawBell(); X.render(); }
+  else if (a === 'nc-open'){ e.preventDefault(); await ncOpen(t); }
+  else if (a === 'nc-tab'){ NC.tab = t.dataset.k; ncReset(); X.render(); X.$(`[data-p3=nc-tab][data-k=${NC.tab}]`)?.focus(); }
+  else if (a === 'nc-more'){ ncLoad(true); X.render(); }
+  else if (a === 'nc-prefs'){ e.preventDefault(); location.hash = 'settings'; for (let i = 0; i < 40; i++){ const el = X.$('#notif-settings'); if (el){ el.scrollIntoView({behavior: 'smooth', block: 'start'}); el.querySelector('input')?.focus({preventScroll: true}); break; } await new Promise(r => setTimeout(r, 100)); } }
   else if (a === 'role'){ await L.api('PUT', `${base}/members/${id}`, {access_role: t.value}); delete cur().members; X.toast('Role updated.', 'ok'); X.render(); }
   else if (a === 'mrem') confirm('Remove this person from the workspace? Tasks assigned to them become unassigned.', async () => { await L.api('DELETE', `${base}/members/${id}`); await after(c.id, 'Removed.'); });
   else if (a === 'jobrun'){ t.disabled = true; const r = await L.api('POST', '/api/admin/jobs/run', {force: X.$('#jforce')?.checked}); JOBS = null; X.toast(r.skipped ? 'Another run is in progress.' : 'Jobs finished.', 'ok'); X.render(); }

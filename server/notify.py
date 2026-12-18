@@ -153,11 +153,16 @@ def run_reminders(con, today=None):
                     continue
                 if create(con, uid, t["company_id"], t["id"], "overdue", f"Overdue: {t['task_title']}",
                           f"{t['company_name']}: this was due on {t['statutory_due_date']} and is not marked complete.",
-                          f"overdue:{t['id']}:{t['statutory_due_date']}", sample=bool(t["is_sample"])):
+                          f"overdue:{t['id']}:{t['statutory_due_date']}", scheduled_at=today.isoformat(), sample=bool(t["is_sample"])):
                     made += 1
-                if left <= -30 and create(con, uid, t["company_id"], t["id"], "overdue", f"Still overdue: {t['task_title']}",
-                                          f"{t['company_name']}: due on {t['statutory_due_date']}, now {-left} days overdue.",
-                                          f"overdue30:{t['id']}:{t['statutory_due_date']}", sample=bool(t["is_sample"])):
+                # the follow-up comes 30 days after the first notice, never in the same run: a task first seen when it is
+                # already 30+ days overdue used to get "Overdue" and "Still overdue" together
+                first = D.row(con, "SELECT scheduled_at FROM notifications WHERE user_id = ? AND dedupe_key = ?",
+                              (uid, f"overdue:{t['id']}:{t['statutory_due_date']}"))
+                if left <= -30 and first and dt.date.fromisoformat(first["scheduled_at"][:10]) <= today - dt.timedelta(days=30) \
+                        and create(con, uid, t["company_id"], t["id"], "overdue", f"Still overdue: {t['task_title']}",
+                                   f"{t['company_name']}: due on {t['statutory_due_date']}, now {-left} days overdue.",
+                                   f"overdue30:{t['id']}:{t['statutory_due_date']}", scheduled_at=today.isoformat(), sample=bool(t["is_sample"])):
                     made += 1
                 continue
             if not p["deadline_reminders"]:
@@ -177,26 +182,105 @@ def run_reminders(con, today=None):
 
 
 # ---------------------------------------------------------------- reading
-def listing(con, user, limit=50, unread_only=False):
-    q = ("SELECT n.id, n.company_id, n.task_id, n.notification_type, n.title, n.message, n.created_at, n.read_at, n.is_sample, "
-         "c.company_name FROM notifications n LEFT JOIN companies c ON c.id = n.company_id "
-         "WHERE n.user_id = ? AND (c.id IS NULL OR " + AC.COMPANY_ACCESS_SQL + ")" + (" AND n.read_at IS NULL" if unread_only else "")
-         + " ORDER BY n.created_at DESC, n.rowid DESC LIMIT ?")
-    items = D.rows(con, q, (user["id"], user["id"], int(limit)))
-    unread = D.row(con, "SELECT COUNT(*) AS n FROM notifications n JOIN companies c ON c.id = n.company_id "
-                        "WHERE n.user_id = ? AND n.read_at IS NULL AND " + AC.COMPANY_ACCESS_SQL, (user["id"], user["id"]))["n"]
-    return {"items": items, "unread": unread}
+CATEGORIES = {"compliance": ("deadline_reminder", "overdue", "task_generated", "task_assigned", "task_status", "task_completed", "legal_change"),
+              "company": ("corporate_event",)}
+CATEGORY_OF = {t: k for k, ts in CATEGORIES.items() for t in ts}
+# Before the reminder fix, a task first seen 30+ days overdue got "Overdue" and "Still overdue" in the same run. Those records
+# are kept (history is never deleted) but the follow-up is not listed separately: the first notice stands for both.
+PAIRED = ("(n.dedupe_key LIKE 'overdue30:%' AND EXISTS (SELECT 1 FROM notifications o WHERE o.user_id = n.user_id "
+          "AND o.dedupe_key = 'overdue:' || substr(n.dedupe_key, 11) AND substr(o.created_at, 1, 10) = substr(n.created_at, 1, 10)))")
+VISIBLE = "n.user_id = ? AND (c.id IS NULL OR " + AC.COMPANY_ACCESS_SQL + ") AND NOT " + PAIRED
 
 
-def mark_read(con, user, ids=None):
+def _my_orgs(con, user):
+    return D.rows(con, "SELECT o.id, o.name FROM organisation_members m JOIN organisations o ON o.id = m.organisation_id "
+                       "WHERE m.user_id = ? AND m.status = 'active' AND o.status = 'active' ORDER BY o.name COLLATE NOCASE", (user["id"],))
+
+
+def _where(con, user, unread_only=False, category=None, org=None):
+    """The rows this user may see, narrowed by the filters. The organisation is checked against the user's own memberships;
+    the company access check above still applies to every row."""
+    e = {}
+    if category and category not in CATEGORIES:
+        e["category"] = "Unknown category."
+    if org and org not in {o["id"] for o in _my_orgs(con, user)}:
+        e["org"] = "You are not a member of that organisation."
+    if e:
+        raise S.ValidationError(e)
+    w, args = [VISIBLE], [user["id"], user["id"]]
+    if unread_only:
+        w.append("n.read_at IS NULL")
+    if category:
+        w.append(f"n.notification_type IN ({','.join('?' * len(CATEGORIES[category]))})")
+        args += CATEGORIES[category]
+    if org:
+        w.append("c.organisation_id = ?")
+        args.append(org)
+    return " AND ".join(w), args
+
+
+FROM = "FROM notifications n LEFT JOIN companies c ON c.id = n.company_id "
+
+
+def listing(con, user, limit=50, unread_only=False, category=None, org=None, before=None):
+    """Newest first, one page at a time (before = the cursor of the last row seen). Filtering happens here, not in the browser."""
+    where, args = _where(con, user, unread_only, category, org)
+    if before:
+        at, _, bid = str(before).partition("|")
+        where += " AND (n.created_at < ? OR (n.created_at = ? AND n.id < ?))"
+        args += [at, at, bid]
+    limit = max(1, min(int(limit), 200))
+    rows = D.rows(con, "SELECT n.id, n.company_id, n.task_id, n.notification_type, n.title, n.message, n.created_at, n.read_at, n.is_sample, "
+                       "n.dedupe_key, c.company_name, c.organisation_id, og.name AS organisation_name, t.task_title, t.status AS task_status, "
+                       "t.statutory_due_date AS due_date " + FROM +
+                       "LEFT JOIN organisations og ON og.id = c.organisation_id LEFT JOIN compliance_tasks t ON t.id = n.task_id "
+                       "WHERE " + where + " ORDER BY n.created_at DESC, n.id DESC LIMIT ?", (*args, limit + 1))
+    more = len(rows) > limit
+    items = []
+    for r in rows[:limit]:
+        k = r.pop("dedupe_key")
+        r["category"] = CATEGORY_OF.get(r["notification_type"], "compliance")
+        r["event_id"] = k.split(":")[1] if k.startswith(("ce:", "cefail:")) else None
+        r["follow_up"] = k.startswith("overdue30:")
+        items.append(r)
+    vw, va = _where(con, user, True)
+    by = D.rows(con, "SELECT n.notification_type AS t, c.organisation_id AS o, COUNT(*) AS n " + FROM + "WHERE " + vw + " GROUP BY 1, 2", va)
+    cats, orgs = {k: 0 for k in CATEGORIES}, {}
+    for b in by:
+        cats[CATEGORY_OF.get(b["t"], "compliance")] += b["n"]
+        orgs[b["o"]] = orgs.get(b["o"], 0) + b["n"]
+    return {"items": items, "unread": sum(b["n"] for b in by), "unread_by_category": cats,
+            "organisations": [{**o, "unread": orgs.get(o["id"], 0)} for o in _my_orgs(con, user)],
+            "next": f"{items[-1]['created_at']}|{items[-1]['id']}" if more and items else None}
+
+
+def mark_read(con, user, ids=None, category=None, org=None):
+    """Only the user's own notifications. Without ids: everything visible under the given filters (all of it without filters)."""
+    ts = D.now()
     with D.transaction(con):
         if ids:
             ids = [i for i in ids if isinstance(i, str)][:200]
-            con.execute(f"UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN ({','.join('?' * len(ids))})",
-                        (D.now(), user["id"], *ids))
+            if ids:
+                con.execute(f"UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN ({','.join('?' * len(ids))})",
+                            (ts, user["id"], *ids))
         else:
-            con.execute("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL", (D.now(), user["id"]))
-    return listing(con, user)
+            where, args = _where(con, user, True, category, org)
+            con.execute("UPDATE notifications SET read_at = ? WHERE user_id = ? AND id IN (SELECT n.id " + FROM + "WHERE " + where + ")",
+                        (ts, user["id"], *args))
+        # a follow-up listed together with its first notice is read with it
+        con.execute("UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN (SELECT n.id FROM notifications n "
+                    "WHERE n.user_id = ? AND " + PAIRED + " AND EXISTS (SELECT 1 FROM notifications o WHERE o.user_id = n.user_id "
+                    "AND o.dedupe_key = 'overdue:' || substr(n.dedupe_key, 11) AND o.read_at IS NOT NULL))", (ts, user["id"], user["id"]))
+    return listing(con, user, limit=1)
+
+
+def mark_unread(con, user, ids):
+    ids = [i for i in (ids or []) if isinstance(i, str)][:200]
+    if not ids:
+        raise S.ValidationError({"ids": "Choose at least one notification."})
+    with D.transaction(con):
+        con.execute(f"UPDATE notifications SET read_at = NULL WHERE user_id = ? AND id IN ({','.join('?' * len(ids))})", (user["id"], *ids))
+    return listing(con, user, limit=1)
 
 
 # ---------------------------------------------------------------- delivery channels

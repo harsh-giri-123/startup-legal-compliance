@@ -77,9 +77,9 @@ function setTenants(me){
 P2.tenant = () => P2.tenants.find(t => t.id === P2.tid) || null;
 P2.tcan = perm => !!P2.tenant()?.permissions.includes(perm);          // organisation-level permission (users, companies, audit)
 P2.can = (perm, c) => !!(c || X.CUR())?.row?.permissions?.includes(perm);   // permission for one company
-P2.switchTenant = tid => {   // full reload: nothing from the previous organisation stays in memory or on screen
+P2.switchTenant = (tid, hash = 'home', company = null) => {   // full reload: nothing from the previous organisation stays in memory or on screen
  try { localStorage.setItem(TKEY, tid); localStorage.setItem(TUKEY, P2.user?.id || ''); } catch (e) {}
- const S = X.getS(); S.current = null; P2.saveLocal(S); location.hash = 'home'; location.reload();
+ const S = X.getS(); S.current = company; P2.saveLocal(S); location.hash = hash; location.reload();
 };
 P2.refreshMe = async () => { const me = await loadMe(); if (me.user){ P2.user = me.user; csrf = me.csrf; setTenants(me); } return me; };
 P2.signIn = (register) => { const ret = '/' + (location.hash || '#home'); location.href = `/api/auth/login?return_to=${encodeURIComponent(ret)}${register ? '&register=1' : ''}`; };

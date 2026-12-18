@@ -262,13 +262,23 @@ def cal_export(h, ctx, cid, fmt):
 # ---------------------------------------------------------------- notifications
 @route("GET", "/api/notifications")
 def notif_list(h, ctx):
-    h.json(200, N.listing(ctx["con"], ctx["user"], limit=_int(ctx, "limit", 1, 200, 50), unread_only=_q(ctx, "unread") == "1"))
+    h.json(200, N.listing(ctx["con"], ctx["user"], limit=_int(ctx, "limit", 1, 200, 50), unread_only=_q(ctx, "unread") == "1",
+                          category=_q(ctx, "category", 20) or None, org=_q(ctx, "org", 64) or None, before=_q(ctx, "before", 120) or None))
 
 
 @route("POST", "/api/notifications/read")
 def notif_read(h, ctx):
+    b = ctx["body"]
+    ids = b.get("ids")
+    h.json(200, N.mark_read(ctx["con"], ctx["user"], ids if isinstance(ids, list) else None,
+                            category=b.get("category") if isinstance(b.get("category"), str) else None,
+                            org=b.get("org") if isinstance(b.get("org"), str) else None))
+
+
+@route("POST", "/api/notifications/unread")
+def notif_unread(h, ctx):
     ids = ctx["body"].get("ids")
-    h.json(200, N.mark_read(ctx["con"], ctx["user"], ids if isinstance(ids, list) else None))
+    h.json(200, N.mark_unread(ctx["con"], ctx["user"], ids if isinstance(ids, list) else None))
 
 
 @route("GET", "/api/notifications/preferences")
