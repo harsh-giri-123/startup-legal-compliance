@@ -19,6 +19,8 @@ const api = async (m, p, b) => { const me = await (await fetch('/api/auth/me')).
  ok(d.body.dataset.shell === 'auth' && q('.au'), 'signed-out visitor gets the sign-in page');
  ok(!visible(q('.side')) && !visible(q('#cosel')) && !visible(q('#nav')), 'no sidebar, company selector or navigation before sign-in');
  ok(q('h2').textContent === 'Welcome back' && /Sign in with SSO/.test(q('[data-auth=sso]').textContent), 'welcome message and SSO as the primary action');
+ ok(/Your business journey continues\. Sign in to pick up where you left off\./.test(q('.au-sub').textContent) && /Building something new\? Create your account\./.test(q('.au-alt')?.textContent || ''), 'founder-friendly sign-in copy');
+ ok(/From your first big idea to your next milestone/.test(q('.au-hero p').textContent) && ['Start Your Company', 'Manage Your Team', 'Stay Compliant', 'Grow With Confidence'].every(t => qa('.au-feat b').some(b => b.textContent === t)), 'brand panel message and four feature cards');
  ok(!q('input[type=password]'), 'no password field in the application');
  ok(await until(() => q('a[data-auth=register]')?.getAttribute('href').includes('register=1')), 'registration goes to Keycloak registration');
  ok(/reset-credentials\?client_id=legalops-web/.test(q('label[for=au-email] a')?.href || ''), 'forgot password goes to the identity service');

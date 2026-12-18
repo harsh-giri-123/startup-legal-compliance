@@ -15,6 +15,8 @@ const ICON = {
  gov: '<path d="M3 21h18"/><path d="M5 21V10l7-5 7 5v11"/><path d="M9 21v-6h6v6"/><path d="M9.5 10.5h5"/>',
  law: '<path d="M12 4v16"/><path d="M7 20h10"/><path d="M5 8h14"/><path d="M5 8l-2.5 6a3 3 0 0 0 5 0z"/><path d="M19 8l-2.5 6a3 3 0 0 0 5 0z"/><circle cx="12" cy="4" r="1"/>',
  track: '<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17"/><path d="M8 3v4M16 3v4"/><path d="M9 14.5l2 2 4-4"/>',
+ team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8"/><path d="M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+ grow: '<path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-7"/><path d="M15 7h5v5"/>',
  docs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>',
  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5"/><path d="M12 16.5h.01"/>',
  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -62,14 +64,14 @@ AUTH.page = (r, inner) => `<div class="au">
   <div class="au-mark"><img src="branding/logo-white.svg" alt="${NAME}" width="254" height="36"></div>
   <div class="au-hero">
    <h1>Your Business.<span>Legally on Track.</span></h1>
-   <p>Manage company compliance, corporate governance and statutory obligations from one place. Stay organized, meet deadlines and maintain control over your company's legal responsibilities.</p>
+   <p>From your first big idea to your next milestone, stay on top of company compliance, governance and important deadlines. We handle the complexity so you can focus on building your business.</p>
    ${ART}
   </div>
   <ul class="au-feats">
-   ${[['gov', 'Corporate Governance', 'Manage directors, shareholdings and board activities.'],
-      ['law', 'Legal Compliance', 'Identify applicable Companies Act obligations.'],
-      ['track', 'Compliance Tracking', 'Track statutory deadlines and upcoming filings.'],
-      ['docs', 'Document Management', 'Organise important corporate records and generate documents.']]
+   ${[['gov', 'Start Your Company', 'Get guidance through incorporation and early-stage formalities.'],
+      ['team', 'Manage Your Team', 'Keep directors, shareholders and company records organised.'],
+      ['track', 'Stay Compliant', 'Know what needs to be done and never miss important deadlines.'],
+      ['grow', 'Grow With Confidence', 'Manage documents, governance and company milestones in one place.']]
      .map(([i, h, d]) => `<li class="au-feat"><i>${svg(i)}</i><b>${h}</b><span>${d}</span></li>`).join('')}
   </ul>
   <div class="au-copy"><span>© ${new Date().getFullYear()} ${NAME}</span><span>Built for Indian private companies</span></div>
@@ -77,7 +79,7 @@ AUTH.page = (r, inner) => `<div class="au">
  <section class="au-side">
   <div class="au-card ${r === 'login' ? '' : 'wide'}">
    <div class="au-head"><img src="branding/logo-primary.svg" alt="${NAME}" width="212" height="30"></div>
-   <p class="au-mobile">Company compliance and governance</p>
+   <p class="au-mobile">Your business. Legally on track.</p>
    ${inner}
   </div>
   ${footer()}
@@ -106,7 +108,7 @@ function loginView(){
  if (!c.configured) return `<h2>Sign-in is not available</h2><p class="au-sub">This server is not connected to the sign-in service yet. Please contact the administrator.</p>`;
  const sso = busy === 'sso', em = busy === 'email';
  return `<h2>${invited ? 'Join your team' : 'Welcome back'}</h2>
- <p class="au-sub">Sign in to your account to continue managing your company's legal compliance.</p>
+ <p class="au-sub">${invited ? 'Sign in, or create your account, to join your team.' : 'Your business journey continues. Sign in to pick up where you left off.'}</p>
  ${notes.join('')}
  <button type="button" class="au-btn pri" data-auth="sso" ${busy ? 'disabled' : ''} aria-busy="${sso}">
   ${sso ? '<span class="au-spin" aria-hidden="true"></span><span>Redirecting to secure sign-in…</span>' : `${svg('shield')}<span>Sign in with SSO</span>`}</button>
@@ -118,7 +120,7 @@ function loginView(){
   <p class="au-hint" id="au-email-h">You'll enter your password, and your one-time code if you use two-step verification, on the secure sign-in page.</p>
   <button class="au-btn sec" ${busy ? 'disabled' : ''} aria-busy="${em}">${em ? '<span class="au-spin" aria-hidden="true"></span><span>Redirecting to secure sign-in…</span>' : `${svg('mail')}<span>Continue with email</span>`}</button>
  </form>` : (c.reset_url ? `<p class="au-hint" style="text-align:center;margin-top:16px"><a class="au-link" href="${esc(c.reset_url)}">Forgot password?</a></p>` : '')}
- <p class="au-alt">${c.registration ? `New to ${NAME}? <a class="au-link" href="/api/auth/login?register=1&amp;return_to=${encodeURIComponent(returnTo())}" data-auth="register">Create an account</a>`
+ <p class="au-alt">${c.registration ? `Building something new? <a class="au-link" href="/api/auth/login?register=1&amp;return_to=${encodeURIComponent(returnTo())}" data-auth="register">Create your account.</a>`
    : 'Need access? Contact your organization administrator.'}</p>
  <p class="au-trust">${svg('lock')}<span>Secured by single sign-on · we never see your password</span></p>`;
 }
